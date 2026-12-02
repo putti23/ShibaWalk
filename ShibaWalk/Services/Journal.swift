@@ -1,0 +1,63 @@
+import Foundation
+
+struct Journal {
+    private let directory: URL
+    private var draftURL: URL { directory.appendingPathComponent("recording.json") }
+
+    init(directory: URL? = nil) {
+        self.directory = directory ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("ShibaWalk")
+    }
+
+    func recent() throws -> [Walk] {
+        try prepare()
+        let files = try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
+        return try files
+            .filter { $0.lastPathComponent.hasPrefix("walk-") && $0.pathExtension == "json" }
+            .map { try read(Walk.self, from: $0) }
+            .sorted { $0.started > $1.started }
+    }
+
+    func draft() throws -> Recording? {
+        guard FileManager.default.fileExists(atPath: draftURL.path) else { return nil }
+        return try read(Recording.self, from: draftURL)
+    }
+
+    func save(_ recording: Recording) throws { try write(recording, to: draftURL) }
+
+    func save(_ walk: Walk) throws {
+        try write(walk, to: walkURL(walk.id))
+    }
+
+    func removeDraft() throws {
+        try remove(at: draftURL)
+    }
+
+    func removeWalk(_ id: UUID) throws {
+        if (try? draft())?.id == id { try removeDraft() }
+        try remove(at: walkURL(id))
+    }
+
+    private func walkURL(_ id: UUID) -> URL {
+        directory.appendingPathComponent("walk-\(id.uuidString).json")
+    }
+
+    private func remove(at url: URL) throws {
+        if FileManager.default.fileExists(atPath: url.path) {
+            try FileManager.default.removeItem(at: url)
+        }
+    }
+
+    private func prepare() throws {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    }
+
+    private func read<T: Decodable>(_ type: T.Type, from url: URL) throws -> T {
+        try JSONDecoder().decode(type, from: Data(contentsOf: url))
+    }
+
+    private func write<T: Encodable>(_ value: T, to url: URL) throws {
+        try prepare()
+        try JSONEncoder().encode(value).write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+    }
+}

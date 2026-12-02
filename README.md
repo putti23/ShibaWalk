@@ -1,0 +1,42 @@
+# Shiba Walk
+
+Shiba Walk rejestruje spacery i wędrówki na iPhonie. W aplikacji wybierasz typ aktywności, widzisz czas i dystans, zapisujesz trasę GPS i sprawdzasz wysyłkę do Strava. Projekt jest napisany w SwiftUI i używa systemowych bibliotek iOS.
+
+## Instalacja na własnym iPhonie
+
+Przygotuj iPhone’a z iOS 17 lub nowszym oraz Maca z Xcode 16 lub nowszym. Użyj wersji Xcode obsługującej iOS zainstalowany na iPhonie.
+
+1. Rozpakuj projekt i otwórz **ShibaWalk.xcodeproj** w Xcode.
+2. W **Xcode → Settings → Accounts** zaloguj się zwykłym kontem Apple. W projekcie wybierz target **ShibaWalk**, a w **Signing & Capabilities** zaznacz **Automatically manage signing** i wybierz **Personal Team**. Jeśli identyfikator jest zajęty, ustaw własny **Bundle Identifier**, np. `pl.twojanazwa.shibawalk`. Używaj tego samego identyfikatora przy kolejnych instalacjach, żeby zachować dziennik.
+3. Podłącz iPhone’a kablem, odblokuj go i potwierdź zaufanie do Maca. W Xcode wybierz schemat **Shiba Walk** i swój iPhone, a następnie naciśnij **Run ▶**.
+4. Gdy iOS poprosi o tryb deweloperów, włącz go w **Ustawienia → Prywatność i ochrona → Tryb dewelopera**, potwierdź po restarcie i ponownie uruchom projekt z Xcode.
+5. Jeśli Xcode zgłosi problem z uprawnieniem HealthKit przy podpisywaniu, wybierz schemat **Shiba Walk (bez HealthKit)**. Ten wariant obsługuje nagrywanie i wysyłkę trasy.
+
+Profil darmowego **Personal Team** wygasa po 7 dniach. Odnów go przez ponowne **Run ▶** w Xcode. [Apple – konto deweloperskie](https://developer.apple.com/help/account/basics/about-your-developer-account) · [Apple – tryb deweloperów](https://developer.apple.com/documentation/xcode/enabling-developer-mode-on-a-device)
+
+## Połączenie ze Strava
+
+Strava wymaga aktywnej subskrypcji na koncie, z którego tworzysz własną aplikację API. Nagrywanie GPS i dziennik działają również bez połączonego konta. [Strava – wymagania dotyczące aplikacji API](https://developers.strava.com/docs/getting-started/)
+
+1. Na swoim koncie otwórz [panel API Strava](https://www.strava.com/settings/api) i zarejestruj aplikację. W polu **Authorization Callback Domain** wpisz `localhost`.
+2. W Shiba Walk przejdź do **Ustawienia → Strava → Konto**. Wklej **Client ID** i **Client Secret** z panelu. Dotknij **Połącz ze Strava**, zaloguj się i zezwól na zapisywanie aktywności. Aplikacja używa osobistych danych klienta i zapisuje je wraz z tokenami w pęku kluczy tego iPhone’a. Nie udostępniaj swojego **Client Secret**.
+3. Dla aktywności trwających co najmniej 10 minut aplikacja prześle plik FIT z wybranym typem aktywności. Krótsze trasy pozostaną oznaczone jako **Tylko w dzienniku**. Liczy się zapisany czas po ewentualnym przycięciu bezruchu. Dziennik pokaże potwierdzenie i link po przetworzeniu pliku przez Stravę. Po utracie połączenia wysyłkę można ponowić w dzienniku lub wznowić przez otwarcie aplikacji. Widoczność aktywności wynika z ustawień konta Strava. [Strava – autoryzacja](https://developers.strava.com/docs/authentication/) · [Strava – import plików](https://developers.strava.com/docs/uploads/)
+
+Podczas nagrywania stuknij **Odrzuć nagranie**, aby zakończyć i skasować bieżącą trasę. W dzienniku stuknij aktywność, aby zobaczyć jej ślad GPS na mapie. Przycisk **Usuń z dziennika** kasuje wpis z tego iPhone’a.
+
+## Automatyczne nagrywanie
+
+W sekcji **Uprawnienia** włącz **Ruch i sprawność** oraz dostęp do dokładnej lokalizacji **Zawsze**. Jeśli iOS najpierw pokaże opcję **Podczas używania**, przyznaj ją, a następnie ustaw **Zawsze** w ustawieniach iPhone’a. Włącz **Automatyczny start** i noś iPhone’a przy sobie.
+
+- Domyślne progi to co najmniej **50 kroków w ciągu 2 minut** do rozpoczęcia oraz mniej niż **20 kroków w ciągu 5 minut** do zakończenia. Progi i okna mają osobne ustawienia.
+- GPS w trybie nagrywania rusza po wykryciu progu. Przy zakończeniu z powodu bezruchu aplikacja przycina czas i punkty GPS do końca ostatniego przedziału z krokami, z rozdzielczością około 10 sekund zależną od danych krokomierza.
+- W **Ustawienia → Dom** ustaw punkt na mapie i promień. Zakończenie w domu działa po wyjściu poza promień i powrocie do środka. Pozycja GPS musi mieć wystarczającą dokładność.
+- Harmonogram zdarzeń w tle zależy od iOS. Wykrycie może być opóźnione, szczególnie po ręcznym zamknięciu aplikacji. W czasie czuwania iPhone używa lokalizacji z niższą dokładnością. Czas czuwania wpływa na zużycie baterii. [Apple – lokalizacja w tle](https://developer.apple.com/documentation/corelocation/handling-location-updates-in-the-background)
+
+W schemacie z HealthKit możesz w **Ustawienia → Zdrowie** zezwolić na odczyt i wysłanie tętna do Strava. Aplikacja dołączy próbki z przedziału aktywności dostępne w Zdrowiu przy wysyłce. Garmin Connect synchronizuje dane po synchronizacji zegarka. W przypadku tętna z aktywności mierzonej na zegarku Garmin opisuje udostępnianie wartości najwyższej i najniższej. Przy braku próbek prześle się sama aktywność. [Garmin – dane udostępniane do Zdrowia](https://support.garmin.com/en-US/?faq=lK5FPB9iPF5PXFkIpFlFPA)
+
+## Pierwszy test na iPhonie
+
+1. Rozpocznij spacer przyciskiem **Start**, przejdź krótki odcinek i dotknij **Zakończ**. Otwórz wpis w dzienniku i sprawdź czas, dystans oraz mapę. Potwierdzenie wysyłki sprawdzisz po zapisaniu spaceru trwającego co najmniej 10 minut.
+2. Włącz autostart, zablokuj ekran i przejdź odcinek wystarczający do przekroczenia progu. Po zatrzymaniu odczekaj pełne okno bezruchu, a potem sprawdź czas końca w dzienniku.
+3. Ustaw punkt domu, rozpocznij trasę, wyjdź poza promień i wejdź z powrotem. Przy braku sieci sprawdź przycisk **Ponów** po jej przywróceniu.

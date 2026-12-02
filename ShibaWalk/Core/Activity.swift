@@ -1,0 +1,153 @@
+import Foundation
+
+enum ActivityKind: String, Codable, CaseIterable, Identifiable {
+    case walk, hike
+
+    var id: Self { self }
+    var title: String { self == .walk ? "Spacer" : "Wędrówka" }
+    var icon: String { self == .walk ? "figure.walk" : "figure.hiking" }
+    var fitSport: UInt8 { self == .walk ? 11 : 17 }
+}
+
+struct Coordinate: Codable, Equatable {
+    var latitude: Double
+    var longitude: Double
+
+    func distance(to other: Coordinate) -> Double {
+        let radians = Double.pi / 180
+        let lat1 = latitude * radians
+        let lat2 = other.latitude * radians
+        let a = pow(sin((lat2 - lat1) / 2), 2)
+            + cos(lat1) * cos(lat2) * pow(sin((other.longitude - longitude) * radians / 2), 2)
+        return 12_742_000 * asin(sqrt(min(1, max(0, a))))
+    }
+}
+
+struct DetectionSettings: Codable, Equatable {
+    var autoStart = false
+    var startMinutes = 2
+    var startSteps = 50
+    var autoFinish = true
+    var stopMinutes = 5
+    var stopSteps = 20
+    var defaultKind: ActivityKind = .walk
+    var home: Coordinate?
+    var homeRadius = 100
+    var finishAtHome = true
+    var includeHeartRate = false
+
+    var startWindow: TimeInterval { Double(startMinutes * 60) }
+    var stopWindow: TimeInterval { Double(stopMinutes * 60) }
+
+    func shouldStart(steps: Int) -> Bool { steps >= startSteps }
+    func shouldFinish(steps: Int) -> Bool { steps < stopSteps }
+}
+
+enum StepCutoff {
+    static func locate(startedAt: Date, windowStart: Date, now: Date, recentCount: Int,
+                       count: (Date, Date) async -> Int?) async -> Date? {
+        var lower = recentCount > 0 ? windowStart : startedAt
+        var upper = recentCount > 0 ? now : windowStart
+        if recentCount == 0 && upper > lower {
+            guard let earlierCount = await count(lower, upper) else { return nil }
+            if earlierCount == 0 { return lower }
+        }
+        // Core Motion returns interval totals. Narrow the last occupied interval to ten seconds.
+        while upper.timeIntervalSince(lower) > 10 {
+            let midpoint = lower.addingTimeInterval(upper.timeIntervalSince(lower) / 2)
+            guard let right = await count(midpoint, upper) else { return nil }
+            if right == 0 { upper = midpoint }
+            else { lower = midpoint }
+        }
+        return upper
+    }
+}
+
+struct RoutePoint: Codable, Equatable {
+    let date: Date
+    let coordinate: Coordinate
+    let altitude: Double?
+    let accuracy: Double
+    var distance: Double = 0
+}
+
+struct HeartSample: Codable, Equatable {
+    let date: Date
+    let bpm: Int
+}
+
+struct Recording: Codable {
+    let id: UUID
+    let kind: ActivityKind
+    let started: Date
+    let automatic: Bool
+    var points: [RoutePoint] = []
+    var outsideHome = false
+
+    init(id: UUID = UUID(), kind: ActivityKind, started: Date = Date(), automatic: Bool) {
+        self.id = id
+        self.kind = kind
+        self.started = started
+        self.automatic = automatic
+    }
+
+    var distance: Double { points.last?.distance ?? 0 }
+
+    mutating func add(_ point: RoutePoint) {
+        guard point.date >= started, (0...40).contains(point.accuracy) else { return }
+        guard let last = points.last else {
+            points.append(point)
+            return
+        }
+        let seconds = point.date.timeIntervalSince(last.date)
+        let meters = last.coordinate.distance(to: point.coordinate)
+        // Reject stationary jitter and implausible jumps in pedestrian tracks.
+        guard seconds > 0, meters >= max(4, min(last.accuracy, point.accuracy) * 0.6),
+              meters <= seconds * 7 + max(last.accuracy, point.accuracy) else { return }
+        var measured = point
+        measured.distance = last.distance + meters
+        points.append(measured)
+    }
+
+    mutating func observeHome(_ point: RoutePoint, settings: DetectionSettings) -> Bool {
+        guard settings.finishAtHome, let home = settings.home else { return false }
+        let distance = point.coordinate.distance(to: home)
+        let radius = Double(settings.homeRadius)
+        guard (0...min(35, radius / 2)).contains(point.accuracy) else { return false }
+        if distance - point.accuracy > radius + 10 { outsideHome = true }
+        return outsideHome && distance + point.accuracy <= radius
+    }
+
+    func finish(at date: Date) -> Walk {
+        let end = max(started, date)
+        return Walk(id: id, kind: kind, started: started, ended: end,
+                    points: points.filter { $0.date <= end })
+    }
+}
+
+enum SyncStatus: String, Codable {
+    case pending, processing, synced, failed
+}
+
+struct Walk: Codable, Identifiable {
+    static let minimumUploadMinutes = 10
+
+    let id: UUID
+    let kind: ActivityKind
+    let started: Date
+    let ended: Date
+    let points: [RoutePoint]
+    var syncStatus: SyncStatus = .pending
+    var uploadID: String?
+    var stravaID: Int64?
+    var athleteID: Int64?
+    var syncMessage: String?
+    var retryOnConnection: Bool = false
+
+    var elapsed: TimeInterval { ended.timeIntervalSince(started) }
+    var distance: Double { points.last?.distance ?? 0 }
+    var meetsUploadMinimum: Bool { elapsed >= Double(Self.minimumUploadMinutes * 60) }
+    var canSync: Bool { syncStatus != .synced && (meetsUploadMinimum || uploadID != nil) }
+    var isLocalOnly: Bool { syncStatus != .synced && !canSync }
+    var externalID: String { "shibawalk-\(id.uuidString.lowercased()).fit" }
+}
