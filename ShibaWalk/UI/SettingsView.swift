@@ -16,6 +16,7 @@ struct SettingsView: View {
                 permissions
                 strava
                 heartRate
+                about
             }
             .scrollContentBackground(.hidden)
             .background(TrailColor.canvas)
@@ -43,7 +44,7 @@ struct SettingsView: View {
         } header: {
             Label("Rozpoczęcie", systemImage: "play.circle")
         } footer: {
-            Text("GPS rozpoczyna zapis po osiągnięciu progu kroków. Typ aktywności wybierasz na ekranie głównym.")
+            Text("Kroki uruchamiają autostart. Ciągły zapis GPS działa podczas nagrywania. Typ aktywności wybierasz na ekranie głównym.")
         }
     }
 
@@ -77,7 +78,7 @@ struct SettingsView: View {
         } header: {
             Label("Dom", systemImage: "house")
         } footer: {
-            Text("Trasa zakończy się po ponownym wejściu w promień domu. Możesz dzięki temu zacząć nagrywanie w domu.")
+            Text("W strefie domu autostart jest wstrzymany. Nadal możesz rozpocząć nagrywanie ręcznie. Zakończenie po powrocie ustawiasz osobno.")
         }
     }
 
@@ -97,7 +98,7 @@ struct SettingsView: View {
         } header: {
             Label("Uprawnienia", systemImage: "hand.raised")
         } footer: {
-            Text("Autostart w tle potrzebuje dokładnej lokalizacji „Zawsze” i dostępu do ruchu. iOS może opóźniać wykrywanie, a ręczne zamknięcie aplikacji może je wstrzymać.")
+            Text("Autostart w tle potrzebuje dokładnej lokalizacji „Zawsze” i dostępu do ruchu. Gdy iOS uśpi aplikację, wykrycie kroków może poczekać na jej wznowienie.")
         }
     }
 
@@ -108,11 +109,31 @@ struct SettingsView: View {
             } label: {
                 LabeledContent("Konto", value: model.stravaConnected ? "Połączone" : "Niepołączone")
             }
+            Stepper(
+                value: Binding(get: { model.minimumUploadMinutes }, set: model.setMinimumUploadMinutes),
+                in: WalkModel.minimumUploadRange
+            ) {
+                LabeledContent("Minimalny czas", value: "\(model.minimumUploadMinutes) min")
+            }
+            .accessibilityIdentifier("strava-minimum-duration")
         } header: {
             Label("Strava", systemImage: "arrow.triangle.2.circlepath")
         } footer: {
-            Text("Po połączeniu konta aktywności trwające co najmniej \(Walk.minimumUploadMinutes) min będą automatycznie wysyłane do Strava.")
+            Text("Próg dotyczy kolejnych zapisów. Ustaw 0 min, aby wyłączyć próg czasu.")
         }
+    }
+
+    private var about: some View {
+        Section("O aplikacji") {
+            LabeledContent("Autor", value: "Radoslaw Putek")
+            LabeledContent("Wersja", value: installedVersion)
+        }
+    }
+
+    private var installedVersion: String {
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "—"
+        guard let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String else { return version }
+        return "\(version) (\(build))"
     }
 
     private var heartRate: some View {

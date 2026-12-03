@@ -39,6 +39,19 @@ struct DetectionSettings: Codable, Equatable {
     var startWindow: TimeInterval { Double(startMinutes * 60) }
     var stopWindow: TimeInterval { Double(stopMinutes * 60) }
 
+    enum HomePosition {
+        case inside, outside, uncertain
+    }
+
+    func homePosition(at coordinate: Coordinate, accuracy: Double) -> HomePosition {
+        guard let home, accuracy.isFinite, accuracy >= 0 else { return .uncertain }
+        let distance = coordinate.distance(to: home)
+        let radius = Double(homeRadius)
+        if distance + accuracy <= radius { return .inside }
+        if distance - accuracy > radius { return .outside }
+        return .uncertain
+    }
+
     func shouldStart(steps: Int) -> Bool { steps >= startSteps }
     func shouldFinish(steps: Int) -> Bool { steps < stopSteps }
 }
@@ -118,10 +131,10 @@ struct Recording: Codable {
         return outsideHome && distance + point.accuracy <= radius
     }
 
-    func finish(at date: Date) -> Walk {
+    func finish(at date: Date, minimumUploadMinutes: Int) -> Walk {
         let end = max(started, date)
         return Walk(id: id, kind: kind, started: started, ended: end,
-                    points: points.filter { $0.date <= end })
+                    points: points.filter { $0.date <= end }, uploadMinimumMinutes: minimumUploadMinutes)
     }
 }
 
@@ -130,13 +143,14 @@ enum SyncStatus: String, Codable {
 }
 
 struct Walk: Codable, Identifiable {
-    static let minimumUploadMinutes = 10
+    static let defaultMinimumUploadMinutes = 10
 
     let id: UUID
     let kind: ActivityKind
     let started: Date
     let ended: Date
     let points: [RoutePoint]
+    let uploadMinimumMinutes: Int?
     var syncStatus: SyncStatus = .pending
     var uploadID: String?
     var stravaID: Int64?
@@ -146,7 +160,8 @@ struct Walk: Codable, Identifiable {
 
     var elapsed: TimeInterval { ended.timeIntervalSince(started) }
     var distance: Double { points.last?.distance ?? 0 }
-    var meetsUploadMinimum: Bool { elapsed >= Double(Self.minimumUploadMinutes * 60) }
+    var minimumUploadMinutes: Int { uploadMinimumMinutes ?? Self.defaultMinimumUploadMinutes }
+    var meetsUploadMinimum: Bool { elapsed >= Double(minimumUploadMinutes) * 60 }
     var canSync: Bool { syncStatus != .synced && (meetsUploadMinimum || uploadID != nil) }
     var isLocalOnly: Bool { syncStatus != .synced && !canSync }
     var externalID: String { "shibawalk-\(id.uuidString.lowercased()).fit" }

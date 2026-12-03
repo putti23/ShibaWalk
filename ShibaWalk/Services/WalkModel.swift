@@ -3,13 +3,16 @@ import CoreLocation
 import CoreMotion
 import Foundation
 import Network
+import OSLog
 import UIKit
 
 @MainActor
 final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationManagerDelegate {
     static let shared = WalkModel()
+    static let minimumUploadRange = 0...1_440
 
     @Published private(set) var settings: DetectionSettings
+    @Published private(set) var minimumUploadMinutes: Int
     @Published private(set) var current: Recording?
     @Published private(set) var walks: [Walk] = []
     @Published private(set) var lastLocation: CLLocation?
@@ -28,28 +31,36 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
     private let strava = Strava()
     private let heartRate = HeartRate()
     private static let preferencesKey = "shibawalk.detection"
+    private static let autoStartFromKey = "shibawalk.autoStartFrom"
+    private static let minimumUploadKey = "shibawalk.minimumUploadMinutes"
+    private static let routeLog = Logger(subsystem: "pl.shibawalk.personal", category: "route")
     private let homeRegionID = "shibawalk.home"
     private var started = false
     private var hasMotionUpdates = false
     private var pendingManualStart: ActivityKind?
-    private var trackingMode: TrackingMode?
+    private var recordsLocation = false
+    private var alwaysAuthorizationSession: AnyObject?
+    private var liveLocationTask: Task<Void, Never>?
+    private var homeRegion: CLCircularRegion?
+    private var isAtHome = false
+    private var homeCheckStartedAt: Date?
+    private var nextHomeCheck = Date.distantPast
     private var stepTimer: Timer?
     private var evaluating = false
     private var nextEvaluation = Date.distantPast
-    private var autoStartAfter = Date()
+    private var autoStartFrom: Date
     private var lastDraftSave = Date.distantPast
     private var syncTask: Task<Void, Never>?
     private var pollTask: Task<Void, Never>?
     private var backgroundTask: UIBackgroundTaskIdentifier = .invalid
 
-    private enum TrackingMode {
-        case off, detection, recording
-    }
-
     override init() {
         let savedSettings = UserDefaults.standard.data(forKey: Self.preferencesKey)
         settings = savedSettings.flatMap { try? JSONDecoder().decode(DetectionSettings.self, from: $0) }
             ?? DetectionSettings()
+        autoStartFrom = UserDefaults.standard.object(forKey: Self.autoStartFromKey) as? Date ?? .distantPast
+        minimumUploadMinutes = UserDefaults.standard.object(forKey: Self.minimumUploadKey) as? Int
+            ?? Walk.defaultMinimumUploadMinutes
         super.init()
         do {
             walks = try journal.recent()
@@ -73,6 +84,11 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
         hasPedometer && motionStatus == .authorized && isLocationAllowed && preciseLocation
     }
 
+    private var detectsSteps: Bool {
+        settings.autoStart && canDetect
+            && (locationStatus == .authorizedAlways || UIApplication.shared.applicationState != .background)
+    }
+
     var detectionStatus: (title: String, description: String, icon: String) {
         if !settings.autoStart {
             return ("Autostart wyłączony", "Możesz rozpocząć spacer ręcznie.", "figure.walk")
@@ -92,6 +108,8 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
         started = true
         location.activityType = .fitness
         location.delegate = self
+        // Clear any background location subscription left by earlier builds.
+        location.stopMonitoringSignificantLocationChanges()
         refreshPermissions()
         applyTracking()
         connection.pathUpdateHandler = { [weak self] path in
@@ -107,6 +125,7 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
         stravaConnected = strava.connected
         refreshPermissions()
         applyTracking()
+        if let homeRegion { location.requestState(for: homeRegion) }
         evaluateSteps()
         syncAvailable()
     }
@@ -161,8 +180,9 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
             return
         }
         settings = next
-        if next.autoStart != old.autoStart {
-            autoStartAfter = Date().addingTimeInterval(next.autoStart ? next.startWindow : 0)
+        cancelHomeCheck()
+        if next.autoStart != old.autoStart || next.home != old.home || next.homeRadius != old.homeRadius {
+            resetAutoStart()
         }
         if next.home != old.home || next.homeRadius != old.homeRadius || next.finishAtHome != old.finishAtHome {
             if var draft = current {
@@ -172,6 +192,12 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
             }
         }
         applyTracking()
+    }
+
+    func setMinimumUploadMinutes(_ minutes: Int) {
+        guard Self.minimumUploadRange.contains(minutes), minutes != minimumUploadMinutes else { return }
+        UserDefaults.standard.set(minutes, forKey: Self.minimumUploadKey)
+        minimumUploadMinutes = minutes
     }
 
     func requestHeartRate() async {
@@ -210,7 +236,7 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
 
     func finish(at date: Date = Date()) {
         guard let draft = current else { return }
-        let walk = draft.finish(at: date)
+        let walk = draft.finish(at: date, minimumUploadMinutes: minimumUploadMinutes)
         do {
             try journal.save(walk)
         } catch {
@@ -252,8 +278,14 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
 
     private func endRecording() {
         current = nil
-        autoStartAfter = Date().addingTimeInterval(settings.startWindow)
+        resetAutoStart()
         applyTracking()
+    }
+
+    private func resetAutoStart() {
+        autoStartFrom = Date()
+        UserDefaults.standard.set(autoStartFrom, forKey: Self.autoStartFromKey)
+        nextHomeCheck = .distantPast
     }
 
     func connectStrava(clientID: String, clientSecret: String) async -> String? {
@@ -298,49 +330,105 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
     }
 
     func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
+        guard liveLocationTask == nil else { return }
+        handleLocations(locations)
+    }
+
+    private func handleLocations(_ locations: [CLLocation]) {
         if let fix = locations.last, fix.horizontalAccuracy >= 0,
            abs(fix.timestamp.timeIntervalSinceNow) < 60 {
             lastLocation = fix
         }
-        if var draft = current {
-            let count = draft.points.count
-            let wasOutside = draft.outsideHome
-            for fix in locations where fix.timestamp >= draft.started && fix.timestamp <= Date() {
-                let point = RoutePoint(
-                    date: fix.timestamp,
-                    coordinate: Coordinate(latitude: fix.coordinate.latitude, longitude: fix.coordinate.longitude),
-                    altitude: fix.verticalAccuracy >= 0 ? fix.altitude : nil,
-                    accuracy: fix.horizontalAccuracy
-                )
-                draft.add(point)
-                let isFresh = abs(fix.timestamp.timeIntervalSinceNow) < 25
-                if isFresh && draft.observeHome(point, settings: settings) {
-                    current = draft
-                    finish(at: fix.timestamp)
-                    return
+        guard var draft = current else {
+            if let startedAt = homeCheckStartedAt {
+                homeCheckStartedAt = nil
+                if let fix = locations.last, fix.timestamp >= startedAt,
+                   abs(fix.timestamp.timeIntervalSinceNow) < 15 {
+                    confirmAutoStart(with: fix)
                 }
             }
-            if draft.points.count != count || wasOutside != draft.outsideHome {
+            return
+        }
+        let count = draft.points.count
+        let wasOutside = draft.outsideHome
+        for fix in locations where fix.timestamp >= draft.started && fix.timestamp <= Date() {
+            let point = RoutePoint(
+                date: fix.timestamp,
+                coordinate: Coordinate(latitude: fix.coordinate.latitude, longitude: fix.coordinate.longitude),
+                altitude: fix.verticalAccuracy >= 0 ? fix.altitude : nil,
+                accuracy: fix.horizontalAccuracy
+            )
+            draft.add(point)
+            let isFresh = abs(fix.timestamp.timeIntervalSinceNow) < 25
+            if isFresh && draft.observeHome(point, settings: settings) {
                 current = draft
-                if wasOutside != draft.outsideHome || Date().timeIntervalSince(lastDraftSave) >= 12 {
-                    saveDraft(draft)
-                }
+                finish(at: fix.timestamp)
+                return
+            }
+        }
+        if draft.points.count != count || wasOutside != draft.outsideHome {
+            current = draft
+            if wasOutside != draft.outsideHome || Date().timeIntervalSince(lastDraftSave) >= 12 {
+                saveDraft(draft)
             }
         }
         evaluateSteps()
     }
 
+    func locationManager(_ manager: CLLocationManager, didStartMonitoringFor region: CLRegion) {
+        if isCurrentHomeRegion(region) { manager.requestState(for: region) }
+    }
+
+    func locationManager(_ manager: CLLocationManager, didDetermineState state: CLRegionState, for region: CLRegion) {
+        guard isCurrentHomeRegion(region), state != .unknown else { return }
+        updateHomePresence(state == .inside)
+    }
+
     func locationManager(_ manager: CLLocationManager, didEnterRegion region: CLRegion) {
-        guard region.identifier == homeRegionID else { return }
-        // Region alerts wake the app. A fresh GPS fix confirms the configured boundary.
-        trackingMode = nil
-        applyTracking()
-        evaluateSteps()
+        if isCurrentHomeRegion(region) { updateHomePresence(true) }
+    }
+
+    func locationManager(_ manager: CLLocationManager, didExitRegion region: CLRegion) {
+        if isCurrentHomeRegion(region) { updateHomePresence(false) }
+    }
+
+    func locationManager(_ manager: CLLocationManager, monitoringDidFailFor region: CLRegion?, withError error: Error) {
+        guard let region, isCurrentHomeRegion(region) else { return }
+        homeRegion = nil
+        isAtHome = false
     }
 
     func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
-        // Temporary GPS failures are common and the manager will deliver fixes when it recovers.
+        homeCheckStartedAt = nil
         refreshPermissions()
+        applyTracking()
+    }
+
+    private func updateHomePresence(_ inside: Bool) {
+        let leftHome = isAtHome && !inside
+        isAtHome = inside
+        if inside {
+            cancelHomeCheck()
+        } else {
+            if leftHome {
+                nextHomeCheck = .distantPast
+                nextEvaluation = .distantPast
+            }
+            evaluateSteps()
+        }
+    }
+
+    private func confirmAutoStart(with fix: CLLocation) {
+        guard detectsSteps, !isAtHome, CLLocationCoordinate2DIsValid(fix.coordinate) else { return }
+        let coordinate = Coordinate(latitude: fix.coordinate.latitude, longitude: fix.coordinate.longitude)
+        guard settings.homePosition(at: coordinate, accuracy: fix.horizontalAccuracy) == .outside else { return }
+        start(settings.defaultKind, automatic: true)
+    }
+
+    private func cancelHomeCheck() {
+        guard homeCheckStartedAt != nil else { return }
+        homeCheckStartedAt = nil
+        location.stopUpdatingLocation()
     }
 
     private func refreshPermissions() {
@@ -352,38 +440,24 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
     private func applyTracking() {
         guard started else { return }
         let canRecord = current != nil && isLocationAllowed && preciseLocation
-        let detects = settings.autoStart && canDetect
-            && (locationStatus == .authorizedAlways || UIApplication.shared.applicationState != .background)
-        let mode: TrackingMode = canRecord ? .recording : (detects ? .detection : .off)
-
-        if trackingMode != mode {
-            let previousMode = trackingMode
-            trackingMode = mode
-            if mode != .off {
-                location.desiredAccuracy = mode == .recording ? kCLLocationAccuracyBest : kCLLocationAccuracyHundredMeters
-                location.distanceFilter = mode == .recording ? kCLDistanceFilterNone : 15
-                location.pausesLocationUpdatesAutomatically = false
-                location.allowsBackgroundLocationUpdates = mode == .recording || locationStatus == .authorizedAlways
-                location.showsBackgroundLocationIndicator = mode == .recording || location.allowsBackgroundLocationUpdates
-                if previousMode == .detection || previousMode == .recording { location.stopUpdatingLocation() }
-                location.startUpdatingLocation()
+        let detects = detectsSteps
+        if !detects || current != nil { cancelHomeCheck() }
+        let automaticRecording = canRecord && current?.automatic == true
+        updateAlwaysAuthorization(needed: locationStatus == .authorizedAlways && (detects || automaticRecording))
+        if recordsLocation != canRecord {
+            recordsLocation = canRecord
+            if let draft = current, canRecord {
+                startRecordingLocations(for: draft)
             } else {
+                liveLocationTask?.cancel()
+                liveLocationTask = nil
                 location.stopUpdatingLocation()
+                location.showsBackgroundLocationIndicator = false
                 location.allowsBackgroundLocationUpdates = false
             }
-        } else if mode == .detection {
-            location.allowsBackgroundLocationUpdates = locationStatus == .authorizedAlways
-            location.showsBackgroundLocationIndicator = location.allowsBackgroundLocationUpdates
         }
 
-        if (detects || current != nil) && locationStatus == .authorizedAlways
-            && CLLocationManager.significantLocationChangeMonitoringAvailable() {
-            location.startMonitoringSignificantLocationChanges()
-        } else {
-            location.stopMonitoringSignificantLocationChanges()
-        }
-
-        updateHomeRegion()
+        updateHomeRegion(enabled: detects || (canRecord && settings.finishAtHome))
         let needsSteps = (detects || (current != nil && settings.autoFinish))
             && hasPedometer && motionStatus == .authorized
         if needsSteps && !hasMotionUpdates {
@@ -402,39 +476,109 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
         }
     }
 
-    private func updateHomeRegion() {
-        let monitored = location.monitoredRegions.first(where: { $0.identifier == homeRegionID }) as? CLCircularRegion
-        guard current != nil, let home = settings.home, settings.finishAtHome,
+    private func updateAlwaysAuthorization(needed: Bool) {
+        guard #available(iOS 18.0, *) else { return }
+        if needed {
+            // Reserve Always authorization while autostart is armed, without requesting location updates.
+            if alwaysAuthorizationSession == nil {
+                alwaysAuthorizationSession = CLServiceSession(authorization: .always)
+            }
+        } else {
+            (alwaysAuthorizationSession as? CLServiceSession)?.invalidate()
+            alwaysAuthorizationSession = nil
+        }
+    }
+
+    private func startRecordingLocations(for draft: Recording) {
+        if #available(iOS 18.0, *), draft.automatic, locationStatus == .authorizedAlways {
+            startLiveLocations(for: draft.id)
+        } else {
+            startStandardLocationUpdates()
+        }
+    }
+
+    @available(iOS 18.0, *)
+    private func startLiveLocations(for id: UUID) {
+        liveLocationTask = Task { [weak self] in
+            do {
+                for try await update in CLLocationUpdate.liveUpdates(.fitness) {
+                    guard !Task.isCancelled, let self, self.current?.id == id else { return }
+                    if let fix = update.location {
+                        self.handleLocations([fix])
+                    } else {
+                        if update.insufficientlyInUse {
+                            Self.routeLog.notice("Core Location is waiting for background authorization.")
+                        }
+                        self.evaluateSteps()
+                    }
+                }
+            } catch {
+                if !Task.isCancelled { Self.routeLog.error("Live route updates ended with a Core Location error.") }
+            }
+            guard !Task.isCancelled, let self, self.current?.id == id else { return }
+            self.liveLocationTask = nil
+            self.startStandardLocationUpdates()
+        }
+    }
+
+    private func startStandardLocationUpdates() {
+        location.desiredAccuracy = kCLLocationAccuracyBest
+        location.distanceFilter = kCLDistanceFilterNone
+        location.pausesLocationUpdatesAutomatically = false
+        location.allowsBackgroundLocationUpdates = true
+        location.showsBackgroundLocationIndicator = true
+        location.startUpdatingLocation()
+    }
+
+    private func updateHomeRegion(enabled: Bool) {
+        let monitored = location.monitoredRegions.first(where: { $0.identifier == homeRegionID })
+        guard enabled, let home = settings.home, preciseLocation,
               locationStatus == .authorizedAlways,
               CLLocationManager.isMonitoringAvailable(for: CLCircularRegion.self) else {
-            if let monitored { location.stopMonitoring(for: monitored) }
+            if let region = homeRegion ?? monitored { location.stopMonitoring(for: region) }
+            homeRegion = nil
+            isAtHome = false
             return
         }
+
         let radius = min(Double(settings.homeRadius), location.maximumRegionMonitoringDistance)
         guard radius > 0 else { return }
-        if let monitored {
-            if monitored.center.latitude == home.latitude && monitored.center.longitude == home.longitude
-                && monitored.radius == radius { return }
-            location.stopMonitoring(for: monitored)
+        let center = CLLocationCoordinate2D(latitude: home.latitude, longitude: home.longitude)
+        if let region = (homeRegion ?? monitored) as? CLCircularRegion,
+           region.center.latitude == center.latitude, region.center.longitude == center.longitude,
+           region.radius == radius, region.notifyOnExit {
+            homeRegion = region
+            return
         }
-        let region = CLCircularRegion(
-            center: CLLocationCoordinate2D(latitude: home.latitude, longitude: home.longitude),
-            radius: radius, identifier: homeRegionID
-        )
-        region.notifyOnExit = false
+        if let region = homeRegion ?? monitored { location.stopMonitoring(for: region) }
+        isAtHome = false
+        let region = CLCircularRegion(center: center, radius: radius, identifier: homeRegionID)
+        region.notifyOnExit = true
+        homeRegion = region
         location.startMonitoring(for: region)
+    }
+
+    private func isCurrentHomeRegion(_ region: CLRegion) -> Bool {
+        guard let active = homeRegion, let region = region as? CLCircularRegion else { return false }
+        return region.identifier == active.identifier && region.radius == active.radius
+            && region.center.latitude == active.center.latitude && region.center.longitude == active.center.longitude
     }
 
     private func evaluateSteps() {
         let now = Date()
         guard hasMotionUpdates, !evaluating, now >= nextEvaluation else { return }
-        let isFinishing = current != nil
-        let configuration = settings
-        guard isFinishing ? configuration.autoFinish : configuration.autoStart && now >= autoStartAfter else { return }
-        let window = isFinishing ? configuration.stopWindow : configuration.startWindow
-        let from = now.addingTimeInterval(-window)
         let draft = current
-        guard draft.map({ $0.started <= from }) ?? true else { return }
+        let configuration = settings
+        let startFrom = autoStartFrom
+        let from: Date
+        if let draft {
+            guard configuration.autoFinish else { return }
+            from = now.addingTimeInterval(-configuration.stopWindow)
+            guard draft.started <= from else { return }
+        } else {
+            guard detectsSteps, !isAtHome, homeCheckStartedAt == nil else { return }
+            from = max(now.addingTimeInterval(-configuration.startWindow), startFrom)
+        }
         evaluating = true
         nextEvaluation = now.addingTimeInterval(8)
         Task {
@@ -449,10 +593,25 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
                 guard let end = cutoff,
                       current?.id == draft.id, settings == configuration else { return }
                 finish(at: end)
-            } else if configuration.shouldStart(steps: count) {
-                start(configuration.defaultKind, automatic: true)
+            } else if startFrom == autoStartFrom && configuration.shouldStart(steps: count) {
+                tryAutoStart()
             }
         }
+    }
+
+    private func tryAutoStart() {
+        guard detectsSteps, !isAtHome else { return }
+        guard settings.home != nil else {
+            start(settings.defaultKind, automatic: true)
+            return
+        }
+        let now = Date()
+        guard homeCheckStartedAt == nil, now >= nextHomeCheck else { return }
+        // Check the boundary once, after the step threshold. A near-boundary or stale fix cannot start a walk.
+        nextHomeCheck = now.addingTimeInterval(45)
+        homeCheckStartedAt = now
+        location.desiredAccuracy = kCLLocationAccuracyNearestTenMeters
+        location.requestLocation()
     }
 
     private func steps(from: Date, to: Date) async -> Int? {

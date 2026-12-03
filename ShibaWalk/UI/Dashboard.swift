@@ -304,7 +304,7 @@ private struct ActivityRow: View {
     private var status: (String, String, Color) {
         if model.syncing.contains(walk.id) { return ("Synchronizacja", "arrow.triangle.2.circlepath", TrailColor.pine) }
         if walk.isLocalOnly {
-            return ("Tylko w dzienniku · poniżej \(Walk.minimumUploadMinutes) min", "iphone", TrailColor.muted)
+            return ("Tylko w dzienniku · poniżej \(walk.minimumUploadMinutes) min", "iphone", TrailColor.muted)
         }
         switch walk.syncStatus {
         case .pending: return ("Czeka na wysyłkę", "clock", TrailColor.muted)
