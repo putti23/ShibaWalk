@@ -135,6 +135,27 @@ begin
   end;
 end;
 $$;
+-- Exercise the read budget with real TOAST storage and high-variety valid Base64.
+select set_config('test.perf_after', (public.sharing_walks_history('10000000-0000-4000-8000-000000000001')->>'head'), true);
+reset role;
+with payload as materialized (
+  select string_agg(md5(n::text), '' order by n) as value from generate_series(1,170000) n
+)
+insert into walk_sharing.walks(id, dog_id, author, ciphertext, elapsed_seconds, distance_meters)
+select gen_random_uuid(), '10000000-0000-4000-8000-000000000001',
+  '00000000-0000-4000-8000-000000000001', payload.value, 100, 100
+from payload cross join generate_series(1,10);
+set local role authenticated;
+set local statement_timeout = '8s';
+do $$
+begin
+  if (select count(*) from public.sharing_walks('10000000-0000-4000-8000-000000000001',
+      current_setting('test.perf_after')::bigint)) <> 1 then
+    raise exception 'large pages were rejected or read past the response budget';
+  end if;
+end;
+$$;
+set local statement_timeout = 0;
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000002',true);
 do $$
 begin

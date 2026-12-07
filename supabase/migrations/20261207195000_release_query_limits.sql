@@ -5,10 +5,18 @@ begin;
 create function walk_sharing.bounded_ciphertext(value text) returns text
 language sql immutable strict as $$
   select case when octet_length(value) between 40 and 8388608
-    and translate(value, 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/=', '') = ''
+    and value collate "C" !~ '[^A-Za-z0-9+/=]'
     then value end;
 $$;
 revoke all on function walk_sharing.bounded_ciphertext(text) from public, anon, authenticated;
+
+-- Check lengths before serializing. PostgreSQL can get the length of TOASTed text
+-- from its metadata, so selection need not read full ciphertexts.
+create function walk_sharing.ciphertext_response_bytes(value text) returns integer
+language sql immutable as $$
+  select case when octet_length(value) <= 8388608 then octet_length(value) else 0 end + 1024;
+$$;
+revoke all on function walk_sharing.ciphertext_response_bytes(text) from public, anon, authenticated;
 
 create or replace function public.sharing_put_walk(p_dog uuid, p_id uuid, p_ciphertext text,
   p_elapsed integer, p_distance integer, p_started timestamptz default null, p_ended timestamptz default null)
@@ -72,8 +80,7 @@ begin
   select revision into head from walk_sharing.dogs where id = p_dog;
   return (
     with visible as materialized (
-      select w.id, w.dog_id, w.author, walk_sharing.bounded_ciphertext(w.ciphertext) as ciphertext,
-        w.revision, w.duplicate_of,
+      select w.id, w.dog_id, w.author, w.ciphertext, w.revision, w.duplicate_of,
         coalesce(w.started_at, w.uploaded_at) as activity_time
       from walk_sharing.walks w
       where w.dog_id = p_dog and w.deleted_at is null and w.revision <= head
@@ -85,10 +92,10 @@ begin
       order by activity_time desc, w.id desc limit 6
     ), ranked as (
       select v.*, row_number() over activity as index,
-        sum(coalesce(octet_length(v.ciphertext), 0) + 1024) over activity as bytes
+        sum(walk_sharing.ciphertext_response_bytes(v.ciphertext)) over activity as bytes
       from visible v window activity as (order by v.activity_time desc, v.id desc)
     ), page as (
-      select w.id, w.dog_id, w.author, p.display_name, w.ciphertext, w.revision,
+      select w.id, w.dog_id, w.author, p.display_name, walk_sharing.bounded_ciphertext(w.ciphertext) as ciphertext, w.revision,
         false as deleted, false as hidden, w.duplicate_of is not null as duplicate, w.activity_time
       from ranked w join walk_sharing.profiles p on p.id = w.author where w.index <= 5 and w.bytes <= 10000000
     )
@@ -108,8 +115,7 @@ begin
   select revision into head from walk_sharing.dogs where id = p_dog;
   return (
     with visible as materialized (
-      select w.id, w.dog_id, w.author, walk_sharing.bounded_ciphertext(w.ciphertext) as ciphertext,
-        w.revision, w.duplicate_of
+      select w.id, w.dog_id, w.author, w.ciphertext, w.revision, w.duplicate_of
       from walk_sharing.walks w
       where w.dog_id = p_dog and w.deleted_at is null and w.revision <= head
         and (p_before is null or w.revision < p_before)
@@ -120,10 +126,10 @@ begin
       order by w.revision desc limit 6
     ), ranked as (
       select v.*, row_number() over changed as index,
-        sum(coalesce(octet_length(v.ciphertext), 0) + 1024) over changed as bytes
+        sum(walk_sharing.ciphertext_response_bytes(v.ciphertext)) over changed as bytes
       from visible v window changed as (order by v.revision desc)
     ), page as (
-      select w.id, w.dog_id, w.author, p.display_name, w.ciphertext, w.revision, false as deleted,
+      select w.id, w.dog_id, w.author, p.display_name, walk_sharing.bounded_ciphertext(w.ciphertext) as ciphertext, w.revision, false as deleted,
         false as hidden, w.duplicate_of is not null as duplicate
       from ranked w join walk_sharing.profiles p on p.id = w.author where w.index <= 5 and w.bytes <= 10000000
     )
@@ -152,17 +158,15 @@ begin
           where mine.dog_id = c.dog_id and mine.duplicate_of = c.id and mine.author = auth.uid() and mine.deleted_at is null
         ))) as visible
       from candidates c
-    ), payloads as materialized (
-      select v.*, case when v.visible then walk_sharing.bounded_ciphertext(v.ciphertext) end as bounded
-      from visibility v
     ), budgeted as (
-      select p.*, sum(coalesce(octet_length(p.bounded), 0) + 1024) over (order by p.revision) as bytes
-      from payloads p
+      select v.*, sum(walk_sharing.ciphertext_response_bytes(case when v.visible then v.ciphertext end))
+        over (order by v.revision) as bytes
+      from visibility v
     )
     select b.id, b.dog_id,
            case when b.visible then b.author end,
            case when b.visible then p.display_name else '' end,
-           b.bounded,
+           case when b.visible then walk_sharing.bounded_ciphertext(b.ciphertext) end,
            b.revision, b.deleted_at is not null, b.deleted_at is null and not b.visible,
            b.visible and b.duplicate_of is not null
     from budgeted b left join walk_sharing.profiles p on p.id = b.author
