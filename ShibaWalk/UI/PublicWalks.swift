@@ -88,7 +88,7 @@ struct PublishWalkView: View {
             guard !Task.isCancelled else { return }
             do {
                 guard let original = try await item.loadTransferable(type: Data.self),
-                      let scaled = await Task.detached(operation: { Self.resizeJPEG(original) }).value else {
+                      let scaled = await Task.detached(operation: { DiscoveryPhotoEncoding.jpeg(original) }).value else {
                     if !Task.isCancelled { photoError = true }
                     continue
                 }
@@ -100,21 +100,6 @@ struct PublishWalkView: View {
         if !Task.isCancelled { photos = prepared }
     }
 
-    nonisolated private static func resizeJPEG(_ data: Data) -> Data? {
-        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
-        let options: [CFString: Any] = [
-            kCGImageSourceCreateThumbnailFromImageAlways: true,
-            kCGImageSourceCreateThumbnailWithTransform: true,
-            kCGImageSourceThumbnailMaxPixelSize: 1_280
-        ]
-        guard let small = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
-        let image = UIImage(cgImage: small)
-        for quality: CGFloat in [0.72, 0.55, 0.38, 0.22, 0.10] {
-            if let jpeg = image.jpegData(compressionQuality: quality), jpeg.count <= 1_000_000 { return jpeg }
-        }
-        return nil
-    }
-
     private func publish() async {
         guard !busy, photos.count == selections.count, !segments.isEmpty else { return }
         busy = true
@@ -124,6 +109,7 @@ struct PublishWalkView: View {
         do {
             let _: UUID = try await store.discover("submit", [
                 "p_walk": walk.id.uuidString,
+                "p_ended": walk.ended.ISO8601Format(.iso8601(timeZone: .gmt, includingFractionalSeconds: true)),
                 "p_description": note.isEmpty ? walk.kind.title : note,
                 "p_distance": max(1, min(1_000_000, Int(walk.distance.rounded()))),
                 "p_segments": segments,
@@ -141,6 +127,23 @@ struct PublishWalkView: View {
             try await store.changeDiscovery("remove", ["p_walk": walk.id.uuidString])
             publication = nil
         } catch { failure = AppLanguage.text("Nie udało się usunąć publicznej trasy.") }
+    }
+}
+
+enum DiscoveryPhotoEncoding {
+    nonisolated static func jpeg(_ data: Data) -> Data? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: 1_280
+        ]
+        guard let small = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+        let image = UIImage(cgImage: small)
+        for quality: CGFloat in [0.72, 0.55, 0.38, 0.22, 0.10] {
+            if let jpeg = image.jpegData(compressionQuality: quality), jpeg.count <= 1_000_000 { return jpeg }
+        }
+        return nil
     }
 }
 
@@ -195,8 +198,12 @@ struct PublicWalkView: View {
                     Label(TrailFormat.kilometers(detail.distanceMeters) + " km", systemImage: "figure.walk")
                     Text(detail.description)
                     if !detail.photos.isEmpty { DiscoveryPhotos(photos: detail.photos) }
+                    if !useAccount {
+                        Divider()
+                        CommunityView(store: store, target: "walk:" + routeID.uuidString.lowercased())
+                    }
                     if let block {
-                        if store.hasAccount && !reported {
+                        if !reported {
                             Button(AppLanguage.text("Zgłoś trasę")) { showsReport = true }
                         }
                         if reported { Text(AppLanguage.text("Zgłoszenie wysłane.")).foregroundStyle(.secondary) }

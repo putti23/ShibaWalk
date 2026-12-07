@@ -33,8 +33,13 @@ jobs:
       PGUSER: postgres
       PGPASSWORD: local-test-only
       PGDATABASE: shibawalk_test
-      PGPORT: ${{ job.services.postgres.ports[5432] }}
     steps:
       - uses: actions/checkout@v6
       - name: Verify migration and data access with synthetic users
+        env:
+          PGPORT: ${{ job.services.postgres.ports[5432] }}
         run: bash supabase/test-scripts/run.sh
+      - name: Verify database query limits, pagination and spatial index
+        env:
+          PGPORT: ${{ job.services.postgres.ports[5432] }}
+        run: psql -X -q -v ON_ERROR_STOP=1 -f supabase/test-scripts/query_budget.sql

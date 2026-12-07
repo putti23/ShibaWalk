@@ -1,3 +1,4 @@
+import AuthenticationServices
 import BackgroundTasks
 import SwiftUI
 import UIKit
@@ -10,15 +11,129 @@ struct ShibaWalkApp: App {
 
     var body: some Scene {
         WindowGroup {
-            ShibaTabs(model: model)
+            AccountGate(model: model, store: model.sharing)
                 .environment(\.locale, AppLanguage.locale)
-                .preferredColorScheme(.light)
                 .tint(TrailColor.pine)
                 .onChange(of: scenePhase, initial: true) { _, phase in
                     if phase == .active { model.becameActive() }
                     else if phase == .background { model.becameInactive() }
                 }
         }
+    }
+}
+
+private struct AccountGate: View {
+    @ObservedObject var model: WalkModel
+    @ObservedObject var store: WalkSharing
+    @State private var acceptsTerms = false
+    @State private var showsTerms = false
+    @State private var nonce = ""
+    @State private var signInError: String?
+
+    var body: some View {
+        Group {
+            if store.launchAuthorized {
+                ShibaTabs(model: model)
+            } else {
+                welcome
+            }
+        }
+        .preferredColorScheme(store.launchAuthorized ? .light : .dark)
+        .onChange(of: store.launchAuthorized) { _, authorized in
+            if authorized { model.becameActive() }
+        }
+        .sheet(isPresented: $showsTerms) {
+            NavigationStack {
+                SharingTermsView()
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button(AppLanguage.text("Gotowe")) { showsTerms = false }
+                        }
+                    }
+            }
+            .preferredColorScheme(.light)
+        }
+    }
+
+    private var welcome: some View {
+        GeometryReader { geometry in
+            Image(uiImage: UIImage(named: "WelcomeDog") ?? UIImage(named: "Shiba") ?? UIImage())
+                .resizable()
+                .scaledToFill()
+                .frame(width: geometry.size.width, height: geometry.size.height, alignment: .center)
+                .clipped()
+                .accessibilityHidden(true)
+                .overlay {
+                    LinearGradient(stops: [
+                        .init(color: .black.opacity(0.55), location: 0),
+                        .init(color: .clear, location: 0.32),
+                        .init(color: .clear, location: 0.49),
+                        .init(color: TrailColor.forest.opacity(0.83), location: 0.75),
+                        .init(color: TrailColor.forest, location: 1)
+                    ], startPoint: .top, endPoint: .bottom)
+                }
+        }
+        .background(TrailColor.forest)
+        .ignoresSafeArea()
+        .overlay(alignment: .topLeading) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("ShibaWalk").font(.system(.largeTitle, design: .rounded, weight: .heavy))
+                    .accessibilityAddTraits(.isHeader)
+                Text(AppLanguage.text("Zapisuj spacery z psem."))
+                    .font(.subheadline.weight(.medium))
+            }
+            .foregroundStyle(.white)
+            .padding(.horizontal, 24)
+            .padding(.top, 16)
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            VStack(alignment: .leading, spacing: 12) {
+                if !store.appTermsAccepted {
+                    Toggle(AppLanguage.text("Akceptuję regulamin"), isOn: $acceptsTerms)
+                        .tint(TrailColor.moss.opacity(0.7))
+                }
+                Button(AppLanguage.text("Regulamin i prywatność")) { showsTerms = true }
+                    .font(.footnote.weight(.semibold))
+                    .underline()
+                if let error = signInError ?? store.error {
+                    Text(error).font(.footnote).foregroundStyle(TrailColor.peach)
+                }
+                if !store.available {
+                    Text(AppLanguage.text("Logowanie jest niedostępne w tej wersji.")).font(.footnote)
+                }
+                if store.busy { ProgressView().tint(.white).frame(maxWidth: .infinity) }
+                SignInWithAppleButton(.signIn) { request in
+                    signInError = nil
+                    nonce = SharingCrypto.randomBytes().map { String(format: "%02x", $0) }.joined()
+                    request.nonce = SharingCrypto.digest(nonce)
+                } onCompletion: { result in
+                    authenticate(result)
+                }
+                .signInWithAppleButtonStyle(.white)
+                .frame(height: 52)
+                .disabled(!store.available || store.busy || (!acceptsTerms && !store.appTermsAccepted))
+                .opacity(!acceptsTerms && !store.appTermsAccepted ? 0.65 : 1)
+            }
+            .foregroundStyle(.white)
+            .frame(maxWidth: 440)
+            .padding(.horizontal, 24)
+            .padding(.vertical, 12)
+            .frame(maxWidth: .infinity)
+            .tint(.white)
+        }
+    }
+
+    private func authenticate(_ result: Result<ASAuthorization, Error>) {
+        if case .failure(let error) = result, (error as? ASAuthorizationError)?.code == .canceled { return }
+        guard case .success(let authorization) = result,
+              let credential = authorization.credential as? ASAuthorizationAppleIDCredential,
+              let data = credential.identityToken,
+              let token = String(data: data, encoding: .utf8), !nonce.isEmpty else {
+            signInError = AppLanguage.text("Logowanie Apple nie powiodło się.")
+            return
+        }
+        let requestNonce = nonce
+        Task { await store.signInForLaunch(token: token, nonce: requestNonce, acceptsTerms: acceptsTerms) }
     }
 }
 

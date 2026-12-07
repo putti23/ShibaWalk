@@ -66,6 +66,9 @@ struct SharingRow: Codable, Identifiable {
 }
 
 struct SharingAdminStats: Decodable {
+    let accounts: Int?
+    let activeAccounts: Int?
+    let publicRoutes: Int?
     let groups: Int
     let activeGroups: Int
     let sharedGroups: Int

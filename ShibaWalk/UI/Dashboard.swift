@@ -412,6 +412,16 @@ struct WalkHistory: View {
                     }
                 }
             }
+            if limit == nil, source == .group, model.sharing.hasOlderGroupWalks {
+                Button(AppLanguage.text("Wczytaj starsze")) {
+                    Task { await model.sharing.loadOlderGroupWalks() }
+                }
+                .buttonStyle(.bordered)
+                .disabled(model.sharing.busy)
+                if let error = model.sharing.error {
+                    Text(error).font(.footnote).foregroundStyle(TrailColor.rust)
+                }
+            }
             if let openHistory {
                 Button(action: openHistory) {
                     Label(AppLanguage.text("Zobacz całą historię"), systemImage: "arrow.right")

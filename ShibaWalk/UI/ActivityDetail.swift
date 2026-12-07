@@ -8,6 +8,7 @@ struct ActivityDetail: View {
     @Environment(\.dismiss) private var dismiss
     @State private var confirmsDeletion = false
     @State private var deletionError: String?
+    @State private var exportError: String?
 
     var body: some View {
         NavigationStack {
@@ -16,18 +17,16 @@ struct ActivityDetail: View {
                     VStack(alignment: .leading, spacing: 18) {
                         summary(walk)
                         if model.sharing.isOwn(walk), walk.routeSegments.contains(where: { $0.count >= 2 }) {
-                            if model.sharing.hasAccount {
-                                NavigationLink {
-                                    PublishWalkView(store: model.sharing, walk: walk)
-                                } label: {
-                                    Label(AppLanguage.text("Publikuj trasę"), systemImage: "globe.europe.africa")
-                                }
-                                .buttonStyle(TrailButton())
-                                .accessibilityIdentifier("open-route-publisher")
-                            } else {
-                                Text(AppLanguage.text("Zaloguj się we współdzieleniu spacerów, aby opublikować trasę."))
-                                    .font(.footnote).foregroundStyle(TrailColor.muted)
+                            NavigationLink {
+                                PublishWalkView(store: model.sharing, walk: walk)
+                            } label: {
+                                Label(AppLanguage.text("Publikuj trasę"), systemImage: "globe.europe.africa")
                             }
+                            .buttonStyle(TrailButton())
+                            .accessibilityIdentifier("open-route-publisher")
+                        }
+                        if model.sharing.isOwn(walk), model.canUseStrava(walk) {
+                            exportActions(walk)
                         }
                         route(walk)
                         if model.sharing.isOwn(walk) { deleteButton }
@@ -64,6 +63,47 @@ struct ActivityDetail: View {
             Button("OK", role: .cancel) { deletionError = nil }
         } message: {
             Text(deletionError ?? "")
+        }
+    }
+
+    @ViewBuilder
+    private func exportActions(_ walk: Walk) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if walk.syncStatus != .synced {
+                if model.stravaConnected {
+                    Button {
+                        exportError = model.sendToStrava(walk.id)
+                    } label: {
+                        Label(AppLanguage.text(walk.syncStatus == .processing ? "Sprawdź wysyłkę do Stravy" : "Wyślij do Stravy"),
+                              systemImage: "arrow.up.right.circle")
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(!model.syncing.isEmpty || model.changingStrava)
+                    if model.syncing.contains(walk.id) { ProgressView() }
+                    if walk.syncStatus == .failed, let message = walk.syncMessage {
+                        Text(message).font(.footnote).foregroundStyle(TrailColor.rust)
+                    }
+                } else {
+                    NavigationLink {
+                        StravaSettings(model: model)
+                    } label: {
+                        Label(AppLanguage.text("Połącz Stravę, aby wysłać spacer"), systemImage: "link")
+                    }
+                    .buttonStyle(.bordered)
+                }
+            }
+            if model.hasAppleFitness, walk.fitnessExport?.needsExport != false {
+                Button {
+                    exportError = nil
+                    Task { exportError = await model.sendToFitness(walk.id) }
+                } label: {
+                    Label(AppLanguage.text("Zapisz w Apple Fitness"), systemImage: "figure.walk.circle")
+                }
+                .buttonStyle(.bordered)
+                .disabled(model.changingFitness || !model.fitnessSyncing.isEmpty)
+                if model.fitnessSyncing.contains(walk.id) { ProgressView() }
+            }
+            if let exportError { Text(exportError).font(.footnote).foregroundStyle(TrailColor.rust) }
         }
     }
 
@@ -134,7 +174,7 @@ struct ActivityDetail: View {
     }
 
     private var deleteButton: some View {
-        let syncing = model.syncing.contains(walkID)
+        let syncing = model.syncing.contains(walkID) || model.fitnessSyncing.contains(walkID)
         return VStack(alignment: .leading, spacing: 6) {
             Button(role: .destructive) {
                 confirmsDeletion = true

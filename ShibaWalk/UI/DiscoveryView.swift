@@ -40,7 +40,7 @@ struct DiscoveryView: View {
     }
 
     private var browseKey: String {
-        "\(center.latitude):\(center.longitude):\(blockedAuthors):\(refreshID)"
+        "\(filter.rawValue):\(center.latitude):\(center.longitude):\(blockedAuthors):\(refreshID)"
     }
 
     var body: some View {
@@ -67,7 +67,7 @@ struct DiscoveryView: View {
             .background(TrailColor.canvas)
             .navigationTitle(AppLanguage.text("Wyszukaj"))
             .navigationBarTitleDisplayMode(.inline)
-            .task(id: browseKey) { await search() }
+            .task(id: browseKey) { if filter == .walks { await search() } }
             .onAppear { location.requestIfAuthorized() }
             .onChange(of: location.coordinate) { _, value in
                 guard let value else { return }
@@ -88,7 +88,7 @@ struct DiscoveryView: View {
                         })
                     case .park(let id):
                         if let park = DogPark.directory.first(where: { $0.id == id }) {
-                            DogParkView(park: park)
+                            DogParkView(park: park, store: store)
                         }
                     }
                 }
@@ -136,7 +136,8 @@ struct DiscoveryView: View {
                 }
             }
             .font(.subheadline.weight(.semibold))
-            Text(AppLanguage.text(usingMyLocation ? "Odległości od Ciebie" : "Odległości od środka wyszukiwania"))
+            Text(AppLanguage.text(filter == .walks ? "Trasy w promieniu 10 km"
+                                  : usingMyLocation ? "Odległości od Ciebie" : "Odległości od środka wyszukiwania"))
                 .font(.caption).foregroundStyle(TrailColor.muted)
             if location.unavailable {
                 Text(AppLanguage.text("Lokalizacja niedostępna. Możesz wyszukać obszar na mapie."))
@@ -277,6 +278,8 @@ private final class DiscoveryLocation: NSObject, ObservableObject, @preconcurren
 
 private struct DogParkView: View {
     let park: DogPark
+    @ObservedObject var store: WalkSharing
+    @State private var communityPhotos: [Data] = []
 
     private var mapsURL: URL? {
         var url = URLComponents(string: "https://www.google.com/maps/search/")
@@ -287,39 +290,168 @@ private struct DogParkView: View {
         return url?.url
     }
 
+    private var catalogImages: [UIImage] { park.photos.compactMap(loadImage) }
+
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                Text(park.locality).font(.subheadline).foregroundStyle(TrailColor.muted)
-                Text(park.description)
-                ForEach(park.photos) { photo in
-                    if let file = Bundle.main.url(forResource: photo.fileName, withExtension: nil),
-                       let image = UIImage(contentsOfFile: file.path) {
-                        Image(uiImage: image).resizable().scaledToFit()
-                            .clipShape(RoundedRectangle(cornerRadius: 12))
+            VStack(alignment: .leading, spacing: 22) {
+                hero
+                VStack(alignment: .leading, spacing: 9) {
+                    Label(park.locality, systemImage: "mappin")
+                        .font(.subheadline.weight(.medium)).foregroundStyle(TrailColor.muted)
+                    Text(park.name)
+                        .font(.system(.largeTitle, design: .serif, weight: .semibold))
+                        .accessibilityAddTraits(.isHeader)
+                    Text(park.description)
+                        .font(.body)
+                        .lineSpacing(5)
+                }
+                navigationActions
+                if !park.photos.isEmpty || !communityPhotos.isEmpty { gallery }
+                Divider()
+                CommunityView(store: store, target: "park:" + park.id, isPark: true) { communityPhotos = $0 }
+                VStack(alignment: .leading, spacing: 12) {
+                    if let official = park.official {
+                        Link(destination: official) {
+                            Label(AppLanguage.text("Informacje zarządcy"), systemImage: "info.circle")
+                        }
                     }
-                    HStack {
-                        Link(photo.credit, destination: photo.source)
-                        Link(photo.licenseName, destination: photo.license)
+                    Link(destination: park.source) {
+                        Label("OpenStreetMap", systemImage: "arrow.up.right.square")
                     }
-                    .font(.caption)
                 }
-                Button(AppLanguage.text("Prowadź na wybieg")) {
-                    let item = MKMapItem(placemark: MKPlacemark(coordinate: park.coordinate))
-                    item.name = park.name
-                    item.openInMaps()
-                }
-                Link("OpenStreetMap", destination: park.source)
-                if let mapsURL {
-                    Link("Google Maps", destination: mapsURL)
-                }
-                if let official = park.official {
-                    Link(AppLanguage.text("Informacje zarządcy"), destination: official)
-                }
+                .font(.footnote.weight(.medium))
             }
-            .frame(maxWidth: 620, alignment: .leading).padding(20)
+            .foregroundStyle(TrailColor.ink)
+            .frame(maxWidth: 620, alignment: .leading)
+            .padding(18)
+            .frame(maxWidth: .infinity)
         }
-        .navigationTitle(park.name)
+        .background(TrailColor.canvas.ignoresSafeArea())
+        .navigationTitle(AppLanguage.text("Wybieg dla psów"))
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    @ViewBuilder
+    private var hero: some View {
+        if let image = catalogImages.first ?? communityPhotos.first.flatMap(UIImage.init(data:)) {
+            GeometryReader { geometry in
+                Image(uiImage: image)
+                    .resizable().scaledToFill()
+                    .frame(width: geometry.size.width, height: geometry.size.height)
+                    .clipped()
+            }
+            .frame(height: 220)
+            .clipShape(RoundedRectangle(cornerRadius: 22))
+            .accessibilityLabel(AppLanguage.text("Zdjęcie wybiegu"))
+        } else {
+            DogParkIllustration()
+                .frame(height: 190)
+        }
+    }
+
+    private var navigationActions: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 10) { mapLinks }
+            VStack(alignment: .leading, spacing: 10) { mapLinks }
+        }
+        .buttonStyle(.bordered)
+        .controlSize(.large)
+    }
+
+    @ViewBuilder
+    private var mapLinks: some View {
+        Button {
+            let item = MKMapItem(placemark: MKPlacemark(coordinate: park.coordinate))
+            item.name = park.name
+            item.openInMaps(launchOptions: [MKLaunchOptionsDirectionsModeKey: MKLaunchOptionsDirectionsModeWalking])
+        } label: {
+            Label(AppLanguage.text("Prowadź pieszo"), systemImage: "location.fill")
+        }
+        if let mapsURL {
+            Link(destination: mapsURL) {
+                Label("Google Maps", systemImage: "mappin.circle.fill")
+                    .symbolRenderingMode(.multicolor)
+            }
+        }
+    }
+
+    private var gallery: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(AppLanguage.text("Zdjęcia wybiegu")).font(.headline)
+            if !park.photos.isEmpty {
+                ScrollView(.horizontal) {
+                    HStack(alignment: .top, spacing: 10) {
+                        ForEach(park.photos) { photo in
+                            if let image = loadImage(photo) {
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Image(uiImage: image).resizable().scaledToFill()
+                                        .frame(width: 170, height: 125)
+                                        .clipShape(RoundedRectangle(cornerRadius: 10))
+                                    Link(photo.credit, destination: photo.source)
+                                    Link(photo.licenseName, destination: photo.license)
+                                }
+                                .font(.caption)
+                                .frame(width: 170, alignment: .leading)
+                            }
+                        }
+                    }
+                }
+                .scrollIndicators(.hidden)
+            }
+            if !communityPhotos.isEmpty { CommunityPhotos(photos: communityPhotos) }
+        }
+    }
+
+    private func loadImage(_ photo: DogPark.Photo) -> UIImage? {
+        guard let file = Bundle.main.url(forResource: photo.fileName, withExtension: nil) else { return nil }
+        return UIImage(contentsOfFile: file.path)
+    }
+}
+
+private struct DogParkIllustration: View {
+    var body: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 22).fill(TrailColor.moss)
+            Canvas { context, canvas in
+                let scale = min(canvas.width / 310, canvas.height / 160)
+                let offset = CGPoint(x: (canvas.width - 310 * scale) / 2, y: (canvas.height - 160 * scale) / 2)
+                func point(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
+                    CGPoint(x: offset.x + x * scale, y: offset.y + y * scale)
+                }
+                var fence = Path()
+                for x in stride(from: CGFloat(32), through: 278, by: 27) {
+                    fence.move(to: point(x, 113))
+                    fence.addLine(to: point(x, 84))
+                    fence.addLine(to: point(x + 4, 79))
+                    fence.addLine(to: point(x + 8, 84))
+                    fence.addLine(to: point(x + 8, 113))
+                }
+                for height in [CGFloat(92), 105] {
+                    fence.move(to: point(29, height))
+                    fence.addLine(to: point(282, height))
+                }
+                context.stroke(fence, with: .color(TrailColor.pine.opacity(0.27)), style: .init(lineWidth: 1.4))
+                var obstacles = Path()
+                obstacles.move(to: point(26, 129))
+                obstacles.addLine(to: point(284, 129))
+                obstacles.move(to: point(48, 129))
+                obstacles.addLine(to: point(87, 94))
+                obstacles.addLine(to: point(128, 129))
+                obstacles.move(to: point(64, 129))
+                obstacles.addLine(to: point(87, 110))
+                obstacles.addLine(to: point(111, 129))
+                obstacles.move(to: point(199, 129))
+                obstacles.addLine(to: point(199, 96))
+                obstacles.addQuadCurve(to: point(251, 96), control: point(225, 59))
+                obstacles.addLine(to: point(251, 129))
+                obstacles.move(to: point(204, 106))
+                obstacles.addLine(to: point(246, 106))
+                context.stroke(obstacles, with: .color(TrailColor.pine), style: .init(lineWidth: 2.8, lineCap: .round, lineJoin: .round))
+                context.draw(Text(Image(systemName: "pawprint")).font(.system(size: 49 * scale, weight: .medium))
+                    .foregroundStyle(TrailColor.pine), at: point(150, 68))
+            }
+        }
+        .accessibilityLabel(AppLanguage.text("Ilustracja wybiegu dla psów"))
     }
 }

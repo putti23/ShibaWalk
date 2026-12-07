@@ -12,6 +12,8 @@ Przygotuj iPhone’a z iOS 17 lub nowszym oraz Maca z Xcode 16 lub nowszym. Uży
 4. Gdy iOS poprosi o tryb deweloperów, włącz go w **Ustawienia → Prywatność i ochrona → Tryb dewelopera**, potwierdź po restarcie i ponownie uruchom projekt z Xcode.
 5. Jeśli Xcode zgłosi problem z uprawnieniem HealthKit przy podpisywaniu, wybierz schemat **Shiba Walk (bez HealthKit)**. Ten wariant obsługuje nagrywanie i wysyłkę trasy.
 
+Od wersji 1.7 kompilacja wymaga konfiguracji Supabase i uprawnienia Sign in with Apple dla identyfikatora aplikacji. Wersja testowa 1.7 (12) prosi o logowanie Apple przy każdym pełnym uruchomieniu, a o akceptację regulaminu przy pierwszym logowaniu. Do lokalnej kompilacji można opcjonalnie dodać prywatny zestaw zdjęcia `ShibaWalk/Assets.xcassets/WelcomeDog.imageset`. Domyślnie ekran używa grafiki Shiba dołączonej do projektu. [Konfiguracja backendu](supabase/README.md)
+
 Profil darmowego **Personal Team** wygasa po 7 dniach. Odnów go przez ponowne **Run ▶** w Xcode. [Apple – konto deweloperskie](https://developer.apple.com/help/account/basics/about-your-developer-account) · [Apple – tryb deweloperów](https://developer.apple.com/documentation/xcode/enabling-developer-mode-on-a-device)
 
 ## Połączenie ze Stravą
@@ -20,7 +22,7 @@ Strava wymaga aktywnej subskrypcji na koncie, z którego tworzysz własną aplik
 
 1. Na swoim koncie otwórz [panel API Strava](https://www.strava.com/settings/api) i zarejestruj aplikację. W polu **Authorization Callback Domain** wpisz `localhost`.
 2. W Shiba Walk przejdź do **Ustawienia → Strava → Konto**. Wklej **Client ID** i **Client Secret** z panelu. Dotknij **Połącz ze Strava**, zaloguj się i zezwól na zapisywanie aktywności. Aplikacja używa osobistych danych klienta i zapisuje je wraz z tokenami w pęku kluczy tego iPhone’a. Nie udostępniaj swojego **Client Secret**.
-3. W **Ustawienia → Strava → Minimalny czas** ustaw próg wysyłki dla kolejnych zapisów. Domyślna wartość to 10 minut. Powyżej progu i przy jego osiągnięciu aplikacja prześle plik FIT z wybranym typem aktywności. Krótsze trasy pozostaną oznaczone jako **Tylko w dzienniku**. Liczy się zapisany czas po ewentualnym przycięciu bezruchu. Dziennik pokaże potwierdzenie i link po przetworzeniu pliku przez Stravę. Po utracie połączenia wysyłkę można ponowić w dzienniku lub wznowić przez otwarcie aplikacji. Widoczność aktywności wynika z ustawień konta Strava. [Strava – autoryzacja](https://developers.strava.com/docs/authentication/) · [Strava – import plików](https://developers.strava.com/docs/uploads/)
+3. W **Ustawienia → Strava → Minimalny czas** ustaw próg wysyłki dla kolejnych zapisów. Domyślna wartość to 10 minut. Powyżej progu i przy jego osiągnięciu aplikacja prześle plik FIT z wybranym typem aktywności. Krótsze trasy początkowo pozostaną oznaczone jako **Tylko w dzienniku**. Każdy niewysłany własny spacer możesz wysłać ręcznie w jego szczegółach przyciskiem **Wyślij do Stravy**, także poniżej ustawionego progu. Liczy się zapisany czas po ewentualnym przycięciu bezruchu. Dziennik pokaże potwierdzenie i link po przetworzeniu pliku przez Stravę. Po utracie połączenia wysyłkę można ponowić w dzienniku lub wznowić przez otwarcie aplikacji. Widoczność aktywności wynika z ustawień konta Strava. [Strava – autoryzacja](https://developers.strava.com/docs/authentication/) · [Strava – import plików](https://developers.strava.com/docs/uploads/)
 
 W **Ustawienia → Strava** ustaw osobne nazwy spaceru i wędrówki. Domyślna nazwa spaceru to **Spacer z psem**. Wybrany typ aktywności jest zapisany w pliku FIT.
 
@@ -55,10 +57,14 @@ W wersji 1.5 (7) ekran **Ustawienia → Współdzielenie spacerów** umożliwia 
 
 ## Apple Fitness
 
-W kompilacji z HealthKit włącz **Ustawienia → Apple Fitness → Zapisuj spacery w Apple Fitness**. Nowe spacery i wędrówki nagrane na tym iPhonie mogą być zapisane w Zdrowiu wraz z dystansem i trasą. ShibaWalk sprawdza treningi udostępnione przez Zdrowie, aby pominąć aktywność już widoczną w Fitness.
+W kompilacji z HealthKit włącz **Ustawienia → Apple Fitness → Zapisuj spacery w Apple Fitness**. Nowe spacery i wędrówki nagrane na tym iPhonie mogą być zapisane w Zdrowiu wraz z dystansem i trasą. ShibaWalk sprawdza treningi udostępnione przez Zdrowie, aby pominąć aktywność już widoczną w Fitness. Starszą aktywność możesz zapisać osobno przyciskiem **Zapisz w Apple Fitness** w jej szczegółach.
 
 ## Publiczne spacery i wybiegi
 
-W wersji 1.6 możesz zgłosić własny ślad GPS z opisem i maksymalnie dwoma zdjęciami w szczegółach aktywności. Aplikacja zapisuje pomniejszone pliki JPEG do 1 MB każdy. Zatwierdzone trasy pojawiają się w zakładce **Wyszukaj**. W **Ustawienia → Moje publikacje** zobaczysz status i możesz wycofać trasę.
+W wersji 1.6 możesz zgłosić własny ślad GPS z opisem i maksymalnie dwoma zdjęciami w szczegółach aktywności. Aplikacja zapisuje pomniejszone pliki JPEG do 1 MB każdy. Zatwierdzone trasy pojawiają się w zakładce **Wyszukaj**. W **Ustawienia → Konto → Moje publikacje** zobaczysz status i możesz wycofać trasę.
+
+Opinie o wybiegach oraz komentarze i zdjęcia do tras są widoczne po moderacji. Na wybieg przypada łącznie do pięciu zdjęć. W trasie bez zdjęć autora użytkownicy mogą dodać łącznie dwa. Każdy użytkownik może wystawić i zmienić własną ocenę od 1 do 5 gwiazdek.
+
+W **Ustawienia → Konto → Usuń wszystkie moje aktywności** możesz usunąć własne zakończone spacery, publikacje, wpisy, zdjęcia oraz oceny z ShibaWalk. Sekcja **Konto** pokazuje administratorowi również statystyki i kolejki moderacji.
 
 [Źródła i licencja katalogu wybiegów](docs/dog-parks-krakow.md)

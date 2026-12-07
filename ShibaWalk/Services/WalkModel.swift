@@ -36,6 +36,7 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
     @Published private(set) var fitnessEnabled: Bool
     @Published private(set) var changingFitness = false
     @Published private(set) var fitnessError = false
+    @Published private(set) var fitnessSyncing: Set<UUID> = []
 
     private let location = CLLocationManager()
     private let pedometer = CMPedometer()
@@ -115,6 +116,13 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
             localWalks[index] = walk
             return walk
         }
+        sharing.onActivityErasure = { [weak self] account, cutoff in
+            guard let self else { return }
+            for walk in localWalks where (walk.sharingAssignment?.author ?? account) == account && walk.ended <= cutoff {
+                try journal.removeWalk(walk.id)
+                localWalks.removeAll { $0.id == walk.id }
+            }
+        }
         sharing.onAccountRemoval = { [weak self] account in
             guard let self else { return }
             for var walk in localWalks where walk.sharingAssignment?.author == account {
@@ -139,7 +147,7 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
     }
 
     private var detectsSteps: Bool {
-        settings.autoStart && canDetect
+        sharing.appTermsAccepted && settings.autoStart && canDetect
             && (locationStatus == .authorizedAlways || UIApplication.shared.applicationState != .background)
     }
 
@@ -287,10 +295,36 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
         }
     }
 
-    func exportFitnessQueue() {
-        guard fitnessEnabled, hasAppleFitness, fitnessTask == nil else { return }
-        let queue = localWalks.filter { $0.fitnessExport?.needsExport == true && !sharing.pendingDelete($0.id) }
+    func sendToFitness(_ id: UUID) async -> String? {
+        guard hasAppleFitness, fitnessTask == nil, !changingFitness,
+              localWalks.contains(where: { $0.id == id }),
+              !sharing.pendingDelete(id) else { return nil }
+        changingFitness = true
+        defer { changingFitness = false }
+        do {
+            try await appleFitness.authorize()
+            guard let index = localWalks.firstIndex(where: { $0.id == id }), !sharing.pendingDelete(id) else { return nil }
+            if localWalks[index].fitnessExport == nil {
+                var walk = localWalks[index]
+                walk.fitnessExport = .pending
+                try journal.save(walk)
+                localWalks[index] = walk
+            }
+            exportFitnessQueue(only: id)
+            await fitnessTask?.value
+            return fitnessError ? AppLanguage.text("Nie udało się zapisać aktywności w Apple Fitness.") : nil
+        } catch {
+            return AppLanguage.text("Zezwól ShibaWalk na zapisywanie treningów, tras i dystansu w aplikacji Zdrowie.")
+        }
+    }
+
+    func exportFitnessQueue(only: UUID? = nil) {
+        guard fitnessEnabled || only != nil, hasAppleFitness, fitnessTask == nil else { return }
+        let queue = localWalks.filter {
+            $0.fitnessExport?.needsExport == true && !sharing.pendingDelete($0.id) && (only == nil || only == $0.id)
+        }
         guard !queue.isEmpty else { return }
+        fitnessSyncing = Set(queue.map(\.id))
         fitnessBackgroundTask = UIApplication.shared.beginBackgroundTask(withName: "ShibaWalk.AppleFitness") { [weak self] in
             Task { @MainActor in
                 self?.fitnessTask?.cancel()
@@ -300,6 +334,7 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
         fitnessTask = Task {
             defer {
                 fitnessTask = nil
+                fitnessSyncing.removeAll()
                 endFitnessBackgroundTask()
             }
             var failed = false
@@ -316,6 +351,7 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
                 } catch {
                     if !Task.isCancelled { failed = true }
                 }
+                fitnessSyncing.remove(walk.id)
             }
             if !Task.isCancelled {
                 fitnessError = failed
@@ -544,6 +580,20 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
         } catch {
             notice = error.localizedDescription
         }
+    }
+
+    func sendToStrava(_ id: UUID) -> String? {
+        guard stravaConnected, syncTask == nil, !changingStrava,
+              let walk = localWalks.first(where: { $0.id == id }), walk.syncStatus != .synced,
+              !sharing.pendingDelete(id) else { return nil }
+        if !walk.canSync {
+            var requested = walk
+            requested.stravaRequestedManually = true
+            do { try save(requested) }
+            catch { return AppLanguage.text("Nie udało się zapisać statusu wysyłki do Strava.") }
+        }
+        syncAvailable(only: id)
+        return nil
     }
 
     func retry(_ id: UUID) {

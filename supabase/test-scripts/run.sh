@@ -16,4 +16,5 @@ run_psql -f "$repo_dir/supabase/test-scripts/walk_sharing.sql"
 run_psql -f "$repo_dir/supabase/test-scripts/shared_outings.sql"
 run_psql -f "$repo_dir/supabase/test-scripts/historical_walks.sql"
 run_psql -f "$repo_dir/supabase/test-scripts/public_discovery.sql"
-printf 'Database access, shared outings and public discovery checks passed.\n'
+run_psql -f "$repo_dir/supabase/test-scripts/accounts_and_community.sql"
+printf 'Database access, sharing, public discovery and community checks passed.\n'

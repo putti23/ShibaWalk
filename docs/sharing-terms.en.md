@@ -1,10 +1,15 @@
-# Walk sharing terms and privacy
+# ShibaWalk terms and privacy
 
 Version 2 · 7 December 2026
 
 ## Who handles your data
 
 Radosław Putek is the data controller for ShibaWalk. Contact the developer about the app and privacy through the [ShibaWalk project](https://github.com/putti23/ShibaWalk/issues). Ask for a private channel there and share routes, account details and other personal information only in private.
+
+## Your ShibaWalk account
+
+Sign in with Apple and accept these terms to use ShibaWalk. Supabase stores your account identifier, caregiver name, acceptance date and most recent sign-in. Your account connects your publications, reviews, photos and ratings. You can decide separately whether to share private walks in Settings.
+
 
 ## How sharing works
 
@@ -28,4 +33,10 @@ Search uses the map center or a rounded phone location. In My publications you c
 
 Turn off walk sharing in Settings to stop new uploads. You can delete your own shared walk in its details, or remove your profile and cloud walks with “Delete account and cloud data.” Caregivers receive deletions when they sync. A deletion marker prevents the same walk from being uploaded again. You can delete walks recorded on this iPhone separately. Shared data stays in the group until you delete it or delete your account. Backups expire under the provider’s retention rules.
 
+Delete all your activity through your ShibaWalk account settings. This removes your completed walks on your iPhone and in the cloud, public routes, reviews, photos and ratings. Your account stays available. Manage copies exported to Strava or Apple Fitness in those services.
+
 You can withdraw consent for future processing and, as applicable, request access, correction, erasure, restriction or portability. Contact the controller about these rights or lodge a complaint with the [Polish data protection authority](https://uodo.gov.pl/en). Withdrawal does not affect the lawfulness of processing before you withdrew consent.
+
+## Reviews, photos and ratings
+
+Once signed in, you can give each dog park and public route one rating of 1–5 stars. You can change your rating. Other users see aggregate ratings. Reviews, comments and photos appear after moderation. Submit content related to the park or route, choose photos you have rights to use, and respect other people’s privacy. You can report content, hide a contributor or delete your own post.

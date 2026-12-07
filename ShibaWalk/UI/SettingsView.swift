@@ -5,6 +5,8 @@ import SwiftUI
 struct SettingsView: View {
     @ObservedObject var model: WalkModel
     @State private var sheet: Sheet?
+    @State private var confirmsErasure = false
+    @State private var erasureMessage: String?
 
     private enum Sheet: Identifiable {
         case home
@@ -34,16 +36,7 @@ struct SettingsView: View {
                     model.sharing.report(nil)
                     sheet = .sharing(sharingSheet)
                 }
-                if model.sharing.hasAccount || model.sharing.isAdmin {
-                    Section {
-                        if model.sharing.hasAccount {
-                            NavigationLink(AppLanguage.text("Moje publikacje")) { PublishedWalkManager(store: model.sharing) }
-                        }
-                        if model.sharing.isAdmin {
-                            NavigationLink(AppLanguage.text("Moderacja tras")) { PublicRouteReviewQueue(store: model.sharing) }
-                        }
-                    }
-                }
+                accountSettings
                 heartRate
                 appleFitness
                 diagnostics
@@ -65,7 +58,40 @@ struct SettingsView: View {
                 SharingSheetView(store: model.sharing, sheet: sharingSheet)
             }
         }
+        .confirmationDialog(AppLanguage.text("Usunąć wszystkie Twoje aktywności?"),
+                            isPresented: $confirmsErasure, titleVisibility: .visible) {
+            Button(AppLanguage.text("Usuń wszystkie moje aktywności"), role: .destructive) {
+                Task {
+                    let removed = await model.sharing.eraseActivities()
+                    erasureMessage = AppLanguage.text(removed ? "Twoje aktywności zostały usunięte z ShibaWalk."
+                                                     : "Nie udało się zakończyć usuwania. Spróbuj ponownie.")
+                }
+            }
+        } message: {
+            Text(AppLanguage.text("Usuniesz własne zakończone spacery z ShibaWalk, publiczne trasy, opinie, zdjęcia i oceny. Konto oraz kopie w Stravie i Apple Fitness zostaną zachowane."))
+        }
+        .alert(AppLanguage.text("Usuwanie aktywności"), isPresented: Binding(
+            get: { erasureMessage != nil }, set: { if !$0 { erasureMessage = nil } }
+        )) {
+            Button("OK", role: .cancel) { erasureMessage = nil }
+        } message: {
+            Text(erasureMessage ?? "")
+        }
         .tint(TrailColor.pine)
+    }
+
+    private var accountSettings: some View {
+        Section(AppLanguage.text("Konto")) {
+            NavigationLink(AppLanguage.text("Moje publikacje")) { PublishedWalkManager(store: model.sharing) }
+            NavigationLink(AppLanguage.text("Regulamin i prywatność")) { SharingTermsView() }
+            if model.sharing.isAdmin {
+                NavigationLink(AppLanguage.text("Panel administracyjny")) { SharingAdminView(store: model.sharing) }
+                NavigationLink(AppLanguage.text("Moderacja tras")) { PublicRouteReviewQueue(store: model.sharing) }
+                NavigationLink(AppLanguage.text("Moderacja opinii i zdjęć")) { CommunityModerationView(store: model.sharing) }
+            }
+            Button(AppLanguage.text("Usuń wszystkie moje aktywności"), role: .destructive) { confirmsErasure = true }
+                .disabled(model.sharing.busy || !model.syncing.isEmpty || !model.fitnessSyncing.isEmpty)
+        }
     }
 
     private var startSettings: some View {
@@ -283,7 +309,7 @@ struct SettingsView: View {
     }
 }
 
-private struct StravaSettings: View {
+struct StravaSettings: View {
     @ObservedObject var model: WalkModel
     @State private var clientID = ""
     @State private var secret = ""

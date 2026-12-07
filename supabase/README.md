@@ -28,7 +28,7 @@
    values ('<UUID właściciela>'::uuid);
    ```
 
-7. Na iPhonie administratora otwórz **Ustawienia → Współdzielenie spacerów → Panel administracyjny** i zaimportuj prywatny plik z kroku 4. Aplikacja sprawdza zgodność z publicznym kluczem i przechowuje prywatny klucz w pęku kluczy tego urządzenia. Panel pokazuje zbiorcze statystyki i umożliwia odczyt poszczególnych tras. Odczyt zaszyfrowanej trasy jest rejestrowany w `walk_sharing.admin_route_access`.
+7. Na iPhonie administratora otwórz **Ustawienia → Konto → Panel administracyjny** i zaimportuj prywatny plik z kroku 4. Aplikacja sprawdza zgodność z publicznym kluczem i przechowuje prywatny klucz w pęku kluczy tego urządzenia. Panel pokazuje zbiorcze statystyki i umożliwia odczyt poszczególnych tras. Odczyt zaszyfrowanej trasy jest rejestrowany w `walk_sharing.admin_route_access`.
 
 ## Działanie i zakres danych
 
@@ -54,3 +54,13 @@ Wyniki statystyk zbiorczych pomijają nazwy, identyfikatory opiekunów i trasy. 
 Prywatne grupy używają schematu `walk_sharing`. Jawnie zgłoszone kopie tras oraz zdjęcia są zapisywane oddzielnie w `walk_discovery`. Tabele są niewystawione bezpośrednio przez Data API. Publiczna wyszukiwarka i szczegóły zwracają wyłącznie zatwierdzone materiały. Baza odrzuca więcej niż dwa zdjęcia lub zdjęcie większe niż 1 MB po odkodowaniu.
 
 Administrator ma ekran **Ustawienia → Moderacja tras** z kolejką nowych zgłoszeń i trasami zgłoszonymi przez innych użytkowników. Akceptacja udostępnia trasę na mapie, a odrzucenie usuwa ją z wyników. Autor może ją wycofać, a usunięcie konta usuwa również jego zgłoszenia i publikacje.
+
+## Konto i treści społeczności
+
+Logowanie Apple i akceptacja regulaminu zapisują profil bez włączania współdzielenia prywatnych spacerów. Migracja kont i treści społeczności ogranicza zdjęcia na poziomie bazy, zachowuje jedną ocenę użytkownika na miejsce lub trasę i wymaga roli administratora do moderacji. Limity wybiegów obejmują istniejące zdjęcia katalogowe. Przy aktualizacji katalogu uzupełnij rejestr wybiegów oraz liczbę ich zdjęć w kolejnej migracji.
+
+Usunięcie własnych aktywności czyści zakończone spacery, publikacje i treści użytkownika. Znacznik czasu usuwa wcześniejsze zapisy przy następnej synchronizacji i blokuje ponowne wgranie starych spacerów. Testy lokalne sprawdzają konta, uprawnienia moderatorskie, limity zdjęć oraz zakres usuwania.
+
+## Wydajność zapytań przed wydaniem
+
+GitHub Actions odtwarza migracje i na danych syntetycznych sprawdza promień 10 km, limit 10 tras, użycie indeksu przestrzennego, historię grupy po pięć wpisów, przyrostowe pobieranie zmian i paczki zapisu do pięciu spacerów. W kolejce moderacji zdjęcia pobierają się po otwarciu podglądu wpisu. Agent `release_performance` sprawdza także nowe ścieżki wywołań przed wydaniem.

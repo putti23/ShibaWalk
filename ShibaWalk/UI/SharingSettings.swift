@@ -55,18 +55,9 @@ struct SharingSettings: View {
                     LabeledContent(AppLanguage.text("Ostatnia synchronizacja"),
                                    value: lastSync.formatted(.dateTime.day().month().hour().minute()))
                 }
-                if store.isAdmin {
-                    NavigationLink(AppLanguage.text("Panel administracyjny")) {
-                        SharingAdminView(store: store)
-                    }
-                }
             }
             if let error = store.error ?? store.syncError {
                 Text(error).font(.footnote).foregroundStyle(TrailColor.rust)
-                if store.enabled {
-                    Button(AppLanguage.text("Zaloguj ponownie")) { present(.setup) }
-                        .disabled(store.busy)
-                }
             }
             if store.hasAccount {
                 Button(AppLanguage.text("Usuń konto i dane z chmury"), role: .destructive) { present(.deleteAccount) }
@@ -202,6 +193,14 @@ private struct SharingAuthorization: View {
                         }
                     }
                     .disabled(store.busy || !agreement)
+                } else if !deleting {
+                    Button(AppLanguage.text("Włącz współdzielenie")) {
+                        Task {
+                            await store.enable(name: name)
+                            if store.enabled { dismiss() }
+                        }
+                    }
+                    .disabled(store.busy || !agreement || !validName)
                 } else {
                     SignInWithAppleButton(.continue) { request in
                         nonce = SharingCrypto.randomBytes().map { String(format: "%02x", $0) }.joined()
@@ -210,7 +209,7 @@ private struct SharingAuthorization: View {
                         handle(result)
                     }
                     .frame(height: 48)
-                    .disabled(store.busy || (!deleting && (!agreement || !validName)))
+                    .disabled(store.busy)
                 }
                 if store.busy { ProgressView() }
                 if let error = error ?? store.error {
@@ -240,15 +239,11 @@ private struct SharingAuthorization: View {
         error = nil
         let nonce = nonce
         Task {
-            if deleting {
-                guard let data = credential.authorizationCode, let code = String(data: data, encoding: .utf8) else {
-                    error = AppLanguage.text("Logowanie Apple nie powiodło się.")
-                    return
-                }
-                await store.deleteAccount(code: code, identityToken: token, nonce: nonce)
-            } else {
-                await store.enable(name: name, token: token, nonce: nonce)
+            guard let data = credential.authorizationCode, let code = String(data: data, encoding: .utf8) else {
+                error = AppLanguage.text("Logowanie Apple nie powiodło się.")
+                return
             }
+            await store.deleteAccount(code: code, identityToken: token, nonce: nonce)
             if store.error == nil { dismiss() }
         }
     }
@@ -373,7 +368,7 @@ private struct SharingScanner: UIViewControllerRepresentable {
     }
 }
 
-private struct SharingAdminView: View {
+struct SharingAdminView: View {
     @ObservedObject var store: WalkSharing
     @State private var stats: SharingAdminStats?
     @State private var walks: [SharingAdminWalk] = []
@@ -387,6 +382,9 @@ private struct SharingAdminView: View {
         List {
             if let stats {
                 Section(AppLanguage.text("Statystyki wszystkich grup")) {
+                    if let accounts = stats.accounts { statistic("Zarejestrowane konta", accounts) }
+                    if let active = stats.activeAccounts { statistic("Konta aktywne w ostatnich 7 dniach", active) }
+                    if let routes = stats.publicRoutes { statistic("Publiczne trasy", routes) }
                     statistic("Grupy", stats.groups)
                     statistic("Grupy aktywne w ostatnich 7 dniach", stats.activeGroups)
                     statistic("Grupy z co najmniej dwoma aktywnymi opiekunami", stats.sharedGroups)

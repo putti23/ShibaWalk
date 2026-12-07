@@ -24,6 +24,8 @@ final class WalkSharing: ObservableObject {
         var deletions: [UUID: Deletion] = [:]
         var acceptedTermsVersion: Int?
         var historyCutoff: Date?
+        var appTermsAccepted: Bool?
+        var erasureCutoff: Date?
     }
 
     private struct Feed: Codable {
@@ -31,9 +33,28 @@ final class WalkSharing: ObservableObject {
         let dog: UUID
         var rows: [UUID: SharingRow] = [:]
         var revision: Int64 = 0
+        var olderBefore: Int64?
+    }
+
+    private struct FeedPage: Decodable {
+        let head: Int64
+        let olderBefore: Int64?
+        let rows: [SharingRow]
+    }
+
+    private struct UploadResult: Decodable {
+        let id: UUID
+        let uploaded: Bool?
+    }
+
+    private struct SyncState: Decodable {
+        let erasedAt: TimeInterval?
+        let admin: Bool
+        let groups: [SharingGroup]
     }
 
     @Published private var state: State?
+    @Published private(set) var launchAuthorized = false
     @Published private(set) var peers: [Walk] = []
     @Published private(set) var isAdmin = false
     @Published private(set) var busy = false
@@ -53,15 +74,18 @@ final class WalkSharing: ObservableObject {
     private var foregroundPoll: Task<Void, Never>?
     private var active = false
 
+    var hasOlderGroupWalks: Bool { feed?.olderBefore != nil }
     var available: Bool { api != nil }
     var enabled: Bool { state?.enabled == true && api != nil }
     var name: String { state?.name ?? "" }
     var groups: [SharingGroup] { state?.groups ?? [] }
     var selectedDog: UUID? { state?.selectedDog }
+    var appTermsAccepted: Bool { state?.appTermsAccepted == true }
     var hasAccount: Bool { session != nil && state != nil }
     var needsTermsUpdate: Bool { enabled && state?.acceptedTermsVersion != Self.consentVersion }
     var onHistoricalAssignment: ((UUID, WalkSharingAssignment) throws -> Walk?)?
     var onLocalRemoval: ((UUID) throws -> Void)?
+    var onActivityErasure: ((UUID, Date) throws -> Void)?
     var onAccountRemoval: ((UUID) throws -> Void)?
 
     init(journal: Journal) {
@@ -103,18 +127,71 @@ final class WalkSharing: ObservableObject {
 
     func report(_ message: String?) { error = message }
 
-    func enable(name: String, token: String, nonce: String) async {
+    private struct AppAccount: Decodable {
+        let accepted: Bool
+        let name: String?
+        let erasedAt: TimeInterval?
+        let admin: Bool
+    }
+
+    func signInForLaunch(token: String, nonce: String, acceptsTerms: Bool) async {
         guard let api else { return }
+        await operation {
+            let credentials = try await api.signIn(token: token, nonce: nonce)
+            let account = credentials.user.id
+            if let state, state.account != account { throw SharingError.denied }
+            let profile: AppAccount = try await api.call("open_account", credentials, [
+                "p_accept": acceptsTerms, "p_name": AppLanguage.text("Opiekun")
+            ])
+            guard profile.accepted else {
+                if var next = state {
+                    next.appTermsAccepted = false
+                    try save(next)
+                }
+                throw SharingError.denied
+            }
+            try storeSession(credentials)
+            var next = state ?? State(account: account, name: profile.name ?? "")
+            next.appTermsAccepted = true
+            try save(next)
+            if let erased = profile.erasedAt { try applyActivityErasure(erased, account: account) }
+            isAdmin = profile.admin
+            launchAuthorized = true
+        }
+    }
+
+    func eraseActivities() async -> Bool {
+        guard launchAuthorized, let api, !busy else { return false }
+        var completed = false
+        await operation {
+            let credentials = try await validSession()
+            let erased: TimeInterval = try await api.call("erase_activities", credentials)
+            try applyActivityErasure(erased, account: credentials.user.id)
+            completed = true
+        }
+        return completed
+    }
+
+    private func applyActivityErasure(_ erased: TimeInterval, account: UUID) throws {
+        guard var next = state, next.account == account else { throw SharingError.invalidSession }
+        let cutoff = Date(timeIntervalSince1970: erased)
+        if next.erasureCutoff != cutoff {
+            next.erasureCutoff = cutoff
+            next.uploaded.removeAll()
+            try save(next)
+        }
+        try onActivityErasure?(account, cutoff)
+    }
+
+    func enable(name: String) async {
+        guard let api, launchAuthorized else { return }
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard (1...60).contains(name.count) else { return }
         await operation {
-            let newSession = try await api.signIn(token: token, nonce: nonce)
+            let newSession = try await validSession()
             let account = newSession.user.id
-            if let state, state.account != account { throw SharingError.denied }
-            try storeSession(newSession)
-            var next = state ?? State(account: account, name: name)
+            guard var next = state, next.account == account else { throw SharingError.invalidSession }
             next.name = name
-            try save(next)
             try await api.change("profile", newSession, ["p_name": name, "p_consent_version": Self.consentVersion])
             next.groups = try await api.call("groups", newSession)
             if !next.groups.contains(where: \.personal) {
@@ -183,7 +260,6 @@ final class WalkSharing: ObservableObject {
             peers = []
             feed = nil
             syncError = nil
-            isAdmin = false
             lastSync = nil
             BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: Self.refreshID)
             // An already requested deletion still needs to reach the cloud.
@@ -367,6 +443,10 @@ final class WalkSharing: ObservableObject {
     private func synchronize() async throws {
         guard let api, let account = state?.account else { return }
         let credentials = try await validSession()
+        let syncState: SyncState = try await api.call("sync_state", credentials)
+        try Task.checkCancellation()
+        if let cutoff = syncState.erasedAt { try applyActivityErasure(cutoff, account: account) }
+        isAdmin = syncState.admin
         for deletion in state?.deletions.values.map({ $0 }) ?? [] {
             try Task.checkCancellation()
             try await api.change("delete_walk", credentials,
@@ -384,7 +464,7 @@ final class WalkSharing: ObservableObject {
             }
         }
         guard enabled else { return }
-        let currentGroups: [SharingGroup] = try await api.call("groups", credentials)
+        let currentGroups = syncState.groups
         try Task.checkCancellation()
         if var next = state, currentGroups != next.groups {
             next.groups = currentGroups
@@ -396,11 +476,13 @@ final class WalkSharing: ObservableObject {
             }
             try save(next)
         }
-        isAdmin = try await api.call("is_admin", credentials)
         let historyGroup = groups.first(where: \.personal)
         let historyCutoff = state?.acceptedTermsVersion == Self.consentVersion ? state?.historyCutoff : nil
         var local = try journal.recent()
         var uploadFailed = false
+        var uploadRecords: [[String: Any]] = []
+        var hasMoreUploads = false
+        var uploadBytes = 0
         for index in local.indices {
             try Task.checkCancellation()
             guard enabled, !pendingDelete(local[index].id), state?.uploaded.contains(local[index].id) != true else { continue }
@@ -418,22 +500,46 @@ final class WalkSharing: ObservableObject {
                 if assignment.historical == true && historyCutoff == nil { continue }
                 let key = try groupKey(assignment.dog, account: account)
                 let ciphertext = try SharingCrypto.encrypt(walk, assignment: assignment, key: key)
-                let clock = ISO8601DateFormatter()
-                clock.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+                let bytes = ciphertext.utf8.count + 500
+                if uploadBytes + bytes > 8_450_000 || uploadRecords.count == 5 {
+                    hasMoreUploads = !uploadRecords.isEmpty
+                    break
+                }
+                let timestamp = Date.ISO8601FormatStyle(includingFractionalSeconds: true)
                 let hasPeriod = walk.started < walk.ended
-                let rpc = assignment.historical == true ? "put_historical_walk" : "put_walk"
-                let uploaded: Bool = try await api.call(rpc, credentials,
-                    ["p_dog": assignment.dog.uuidString, "p_id": walk.id.uuidString, "p_ciphertext": ciphertext,
-                     "p_elapsed": max(0, min(31_557_600, walk.elapsed.rounded())),
-                     "p_distance": max(0, min(100_000_000, walk.distance.rounded())),
-                     "p_started": hasPeriod ? clock.string(from: walk.started) as Any : NSNull(),
-                     "p_ended": hasPeriod ? clock.string(from: walk.ended) as Any : NSNull()])
+                uploadRecords.append([
+                    "dog": assignment.dog.uuidString, "id": walk.id.uuidString, "ciphertext": ciphertext,
+                    "elapsed": Int(max(0, min(31_557_600, walk.elapsed.rounded()))),
+                    "distance": Int(max(0, min(100_000_000, walk.distance.rounded()))),
+                    "started": hasPeriod ? walk.started.formatted(timestamp) as Any : NSNull(),
+                    "ended": hasPeriod ? walk.ended.formatted(timestamp) as Any : NSNull(),
+                    "historical": assignment.historical == true
+                ])
+                uploadBytes += bytes
+            } catch is CancellationError { throw CancellationError() }
+            catch { uploadFailed = true }
+        }
+        if !uploadRecords.isEmpty {
+            do {
+                let results: [UploadResult] = try await api.call("put_walk_batch", credentials, ["p_records": uploadRecords])
                 try Task.checkCancellation()
-                if uploaded, var next = state, !pendingDelete(walk.id) {
-                    next.uploaded.insert(walk.id)
-                    try save(next)
-                } else if !uploaded {
-                    try onLocalRemoval?(walk.id)
+                var next = state
+                for result in results {
+                    switch result.uploaded {
+                    case .some(true):
+                        if !pendingDelete(result.id) { next?.uploaded.insert(result.id) }
+                    case .some(false): try onLocalRemoval?(result.id)
+                    case nil:
+                        uploadFailed = true
+                    }
+                }
+                if let next { try save(next) }
+                if hasMoreUploads && !uploadFailed && active {
+                    Task { [weak self] in
+                        try? await Task.sleep(for: .seconds(2))
+                        guard let self, active, !Task.isCancelled else { return }
+                        kick()
+                    }
                 }
             } catch is CancellationError { throw CancellationError() }
             catch { uploadFailed = true }
@@ -442,17 +548,25 @@ final class WalkSharing: ObservableObject {
         let key = try groupKey(dog, account: account)
         var current = feed.flatMap { $0.dog == dog && $0.account == account ? $0 : nil } ?? Feed(account: account, dog: dog)
         var changed = false
-        var count: Int
-        repeat {
+        if feed == nil {
+            let recent: FeedPage = try await api.call("walks_page", credentials, ["p_dog": dog.uuidString])
             try Task.checkCancellation()
+            guard enabled, selectedDog == dog else { return }
+            current.revision = recent.head
+            current.olderBefore = recent.olderBefore
+            current.rows = Dictionary(uniqueKeysWithValues: recent.rows.map { ($0.id, $0) })
+            changed = true
+        } else {
+            // One bounded delta page per sync. A later poll continues from the saved revision.
             let page: [SharingRow] = try await api.call("walks", credentials,
                 ["p_dog": dog.uuidString, "p_after": current.revision])
             try Task.checkCancellation()
             guard enabled, selectedDog == dog else { return }
+            let localByID = Dictionary(uniqueKeysWithValues: local.map { ($0.id, $0) })
             for row in page {
                 if row.deleted {
                     current.rows.removeValue(forKey: row.id)
-                    if local.contains(where: { $0.id == row.id && $0.sharingAssignment?.dog == dog }) {
+                    if localByID[row.id]?.sharingAssignment?.dog == dog {
                         try onLocalRemoval?(row.id)
                         if var next = state {
                             next.uploaded.remove(row.id)
@@ -466,21 +580,36 @@ final class WalkSharing: ObservableObject {
                 }
                 current.revision = row.revision
             }
-            if !page.isEmpty {
-                // Commit each page so iOS can interrupt a catch-up without losing progress.
-                try journal.saveSharingFeed(current)
-                feed = current
-                changed = true
-            }
-            count = page.count
-        } while count == 10
-        if changed || feed == nil {
+            changed = !page.isEmpty
+        }
+        if changed {
+            try journal.saveSharingFeed(current)
             feed = current
             let currentIDs = Set((try journal.recent()).map(\.id))
             if rebuildPeers(excluding: currentIDs, key: key) { uploadFailed = true }
         }
         if uploadFailed { showSyncError() }
         else { syncError = nil }
+    }
+
+    func loadOlderGroupWalks() async {
+        guard enabled, let api, let dog = selectedDog, let cursor = feed?.olderBefore else { return }
+        await operation {
+            let credentials = try await validSession()
+            let older: FeedPage = try await api.call("walks_page", credentials, [
+                "p_dog": dog.uuidString, "p_before": cursor
+            ])
+            guard var current = feed, current.dog == dog, current.olderBefore == cursor else { return }
+            let key = try groupKey(dog, account: credentials.user.id)
+            for row in older.rows where (current.rows[row.id]?.revision ?? -1) < row.revision {
+                current.rows[row.id] = row
+            }
+            current.olderBefore = older.olderBefore
+            try journal.saveSharingFeed(current)
+            feed = current
+            let localIDs = Set(try journal.recent().map(\.id))
+            if rebuildPeers(excluding: localIDs, key: key) { showSyncError() }
+        }
     }
 
     private func restoreFeed() {
@@ -657,6 +786,7 @@ final class WalkSharing: ObservableObject {
         try? journal.clearSharingFeed()
         syncError = nil
         state = nil
+        launchAuthorized = false
         peers = []
         feed = nil
         isAdmin = false

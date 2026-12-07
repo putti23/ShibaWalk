@@ -1,10 +1,15 @@
-# Warunki współdzielenia spacerów i prywatność
+# Regulamin ShibaWalk i prywatność
 
 Wersja 2 · 7 grudnia 2026 r.
 
 ## Kto odpowiada za dane
 
 Administratorem danych w ShibaWalk jest Radosław Putek. Kontakt w sprawach aplikacji i prywatności znajdziesz w [projekcie ShibaWalk](https://github.com/putti23/ShibaWalk/issues). Poproś tam o prywatny kanał kontaktu. Trasy, dane konta i inne informacje osobiste zachowaj do prywatnej rozmowy.
+
+## Konto ShibaWalk
+
+Aby korzystać z ShibaWalk, zaloguj się przez Apple i zaakceptuj te warunki. Supabase przechowuje identyfikator konta, nazwę opiekuna, datę akceptacji i ostatniego logowania. Logowanie pozwala przypisać do konta publikacje, opinie, zdjęcia i oceny. Współdzielenie prywatnych spacerów wymaga odrębnej decyzji w ustawieniach.
+
 
 ## Jak działa współdzielenie
 
@@ -28,4 +33,10 @@ Wyszukiwanie używa współrzędnych środka mapy albo zaokrąglonego położeni
 
 W ustawieniach możesz wyłączyć współdzielenie, aby zatrzymać kolejne przesyłanie. Własny spacer możesz usunąć z grupy w jego szczegółach, a profil i swoje trasy w chmurze za pomocą opcji „Usuń konto i dane z chmury”. Usunięcie spaceru jest przekazywane opiekunom przy synchronizacji. Znacznik usunięcia zapobiega ponownemu wgraniu usuniętego zapisu. Spacery zapisane na tym iPhonie możesz usuwać osobno. Dane udostępnione pozostają w grupie do ich usunięcia lub usunięcia konta, a kopie zapasowe wygasają według zasad dostawcy.
 
+Możesz usunąć wszystkie swoje aktywności z ShibaWalk w ustawieniach konta. Usunięcie obejmuje Twoje zakończone spacery na iPhonie i w chmurze, publiczne trasy, opinie, zdjęcia i oceny. Konto pozostaje dostępne. Kopiami wyeksportowanymi do Stravy lub Apple Fitness zarządzasz w tych usługach.
+
 Możesz wycofać zgodę na przyszłość, a także w granicach prawa żądać dostępu do danych, poprawienia, usunięcia, ograniczenia przetwarzania i przeniesienia danych. Możesz skontaktować się z administratorem w sprawie swoich praw lub złożyć skargę do [Prezesa UODO](https://uodo.gov.pl/). Wycofanie zgody nie wpływa na zgodność z prawem wcześniejszego przetwarzania.
+
+## Opinie, zdjęcia i oceny
+
+Po zalogowaniu możesz ocenić każdy wybieg i każdą publiczną trasę w skali od 1 do 5 gwiazdek. Możesz zmienić swoją ocenę. Inni widzą podsumowanie ocen. Opinie, komentarze i zdjęcia pojawiają się po zatwierdzeniu przez moderatora. Dodawaj treści związane z miejscem lub trasą i zdjęcia, do których masz prawa. Zachowaj prywatność innych osób. Możesz zgłosić treść, ukryć autora lub usunąć własny wpis.
