@@ -25,6 +25,7 @@ struct ShibaWalkApp: App {
 private struct AccountGate: View {
     @ObservedObject var model: WalkModel
     @ObservedObject var store: WalkSharing
+    @State private var restoringSession = true
     @State private var acceptsTerms = false
     @State private var showsTerms = false
     @State private var confirmsLocalReset = false
@@ -35,12 +36,19 @@ private struct AccountGate: View {
         Group {
             if store.launchAuthorized {
                 ShibaTabs(model: model)
+            } else if restoringSession && store.appTermsAccepted {
+                ProgressView()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(TrailColor.canvas.ignoresSafeArea())
             } else {
                 welcome
             }
         }
-        .preferredColorScheme(store.launchAuthorized ? .light : .dark)
-        .task { await store.restoreLaunchSession() }
+        .preferredColorScheme(store.launchAuthorized || (restoringSession && store.appTermsAccepted) ? .light : .dark)
+        .task {
+            await store.restoreLaunchSession()
+            restoringSession = false
+        }
         .confirmationDialog(AppLanguage.text("Wyczyścić dane ShibaWalk na tym iPhonie?"),
                             isPresented: $confirmsLocalReset, titleVisibility: .visible) {
             Button(AppLanguage.text("Wyczyść dane na tym iPhonie"), role: .destructive) {

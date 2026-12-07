@@ -150,7 +150,6 @@ final class WalkSharing: ObservableObject {
             await operation { try await finishLocalAccountReset() }
             return
         }
-        #if !DEBUG
         guard appTermsAccepted, !launchAuthorized, let api, !busy else { return }
         await operation {
             do {
@@ -174,7 +173,6 @@ final class WalkSharing: ObservableObject {
                 launchAuthorized = true
             }
         }
-        #endif
     }
 
     func resetLocalAccount() async {

@@ -12,7 +12,7 @@ Przygotuj iPhone’a z iOS 17 lub nowszym oraz Maca z Xcode 16 lub nowszym. Uży
 4. Gdy iOS poprosi o tryb deweloperów, włącz go w **Ustawienia → Prywatność i ochrona → Tryb dewelopera**, potwierdź po restarcie i ponownie uruchom projekt z Xcode.
 5. Jeśli Xcode zgłosi problem z uprawnieniem HealthKit przy podpisywaniu, wybierz schemat **Shiba Walk (bez HealthKit)**. Ten wariant obsługuje nagrywanie i wysyłkę trasy.
 
-Od wersji 1.7 kompilacja wymaga konfiguracji Supabase i uprawnienia Sign in with Apple dla identyfikatora aplikacji. Kompilacja deweloperska prosi o logowanie Apple przy każdym pełnym uruchomieniu. Wydanie zachowuje sesję po pierwszym zalogowaniu i zaakceptowaniu regulaminu. Do lokalnej kompilacji można opcjonalnie dodać prywatny zestaw zdjęcia `ShibaWalk/Assets.xcassets/WelcomeDog.imageset`. Domyślnie ekran używa grafiki Shiba dołączonej do projektu. [Konfiguracja backendu](supabase/README.md)
+Od wersji 1.7 kompilacja wymaga konfiguracji Supabase i uprawnienia Sign in with Apple dla identyfikatora aplikacji. ShibaWalk zachowuje sesję po pierwszym zalogowaniu przez Apple i zaakceptowaniu regulaminu. Do lokalnej kompilacji można opcjonalnie dodać prywatny zestaw zdjęcia `ShibaWalk/Assets.xcassets/WelcomeDog.imageset`. Domyślnie ekran używa grafiki Shiba dołączonej do projektu. [Konfiguracja backendu](supabase/README.md)
 
 Profil darmowego **Personal Team** wygasa po 7 dniach. Odnów go przez ponowne **Run ▶** w Xcode. [Apple – konto deweloperskie](https://developer.apple.com/help/account/basics/about-your-developer-account) · [Apple – tryb deweloperów](https://developer.apple.com/documentation/xcode/enabling-developer-mode-on-a-device)
 
