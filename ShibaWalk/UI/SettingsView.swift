@@ -5,7 +5,24 @@ import SwiftUI
 struct SettingsView: View {
     @ObservedObject var model: WalkModel
     @Environment(\.dismiss) private var dismiss
-    @State private var showsHomePicker = false
+    @State private var sheet: Sheet?
+
+    private enum Sheet: Identifiable {
+        case home
+        case sharing(SharingSheet)
+
+        var id: String {
+            switch self {
+            case .home: "home"
+            case .sharing(let sheet): sheet.id
+            }
+        }
+
+        var settingUpSharing: Bool {
+            if case .sharing(.setup) = self { return true }
+            return false
+        }
+    }
 
     var body: some View {
         NavigationStack {
@@ -14,7 +31,10 @@ struct SettingsView: View {
                 stopSettings
                 permissions
                 strava
-                SharingSettings(store: model.sharing)
+                SharingSettings(store: model.sharing, settingUp: sheet?.settingUpSharing == true) { sharingSheet in
+                    if sharingSheet.isSetup { model.sharing.report(nil) }
+                    sheet = .sharing(sharingSheet)
+                }
                 heartRate
                 appleFitness
                 diagnostics
@@ -29,11 +49,16 @@ struct SettingsView: View {
                     Button(AppLanguage.text("Gotowe")) { dismiss() }.fontWeight(.semibold)
                 }
             }
-            .sheet(isPresented: $showsHomePicker) {
+        }
+        .sheet(item: $sheet) { sheet in
+            switch sheet {
+            case .home:
                 LocationPicker(point: model.settings.home, location: model.lastLocation,
                                radius: model.settings.homeRadius, title: AppLanguage.text("Punkt domu")) { point, _, _ in
                     model.updateSettings { $0.home = point }
                 }
+            case .sharing(let sharingSheet):
+                SharingSheetView(store: model.sharing, sheet: sharingSheet)
             }
         }
         .tint(TrailColor.pine)
@@ -64,7 +89,7 @@ struct SettingsView: View {
             Stepper(AppLanguage.text("Okno bezruchu: %lld min", Int(model.settings.stopMinutes)), value: setting(\.stopMinutes), in: 1...30)
             Toggle(AppLanguage.text("Zakończ po powrocie do domu"), isOn: setting(\.finishAtHome))
             Button {
-                showsHomePicker = true
+                sheet = .home
             } label: {
                 LabeledContent(AppLanguage.text("Punkt na mapie"), value: model.settings.home == nil ? AppLanguage.text("Wybierz") : AppLanguage.text("Ustawiony"))
             }

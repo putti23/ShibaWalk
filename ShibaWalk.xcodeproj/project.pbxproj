@@ -527,7 +527,7 @@
             buildSettings = {
                 APPLICATION_EXTENSION_API_ONLY = YES;
                 CODE_SIGN_STYLE = Automatic;
-                CURRENT_PROJECT_VERSION = 7;
+                CURRENT_PROJECT_VERSION = 8;
                 GENERATE_INFOPLIST_FILE = YES;
                 INFOPLIST_FILE = LiveActivity/Info.plist;
                 IPHONEOS_DEPLOYMENT_TARGET = 17.0;
@@ -546,7 +546,7 @@
             buildSettings = {
                 APPLICATION_EXTENSION_API_ONLY = YES;
                 CODE_SIGN_STYLE = Automatic;
-                CURRENT_PROJECT_VERSION = 7;
+                CURRENT_PROJECT_VERSION = 8;
                 GENERATE_INFOPLIST_FILE = YES;
                 INFOPLIST_FILE = LiveActivity/Info.plist;
                 IPHONEOS_DEPLOYMENT_TARGET = 17.0;
@@ -565,7 +565,7 @@
             buildSettings = {
                 APPLICATION_EXTENSION_API_ONLY = YES;
                 CODE_SIGN_STYLE = Automatic;
-                CURRENT_PROJECT_VERSION = 7;
+                CURRENT_PROJECT_VERSION = 8;
                 GENERATE_INFOPLIST_FILE = YES;
                 INFOPLIST_FILE = LiveActivity/Info.plist;
                 IPHONEOS_DEPLOYMENT_TARGET = 17.0;
@@ -584,7 +584,7 @@
             buildSettings = {
                 APPLICATION_EXTENSION_API_ONLY = YES;
                 CODE_SIGN_STYLE = Automatic;
-                CURRENT_PROJECT_VERSION = 7;
+                CURRENT_PROJECT_VERSION = 8;
                 GENERATE_INFOPLIST_FILE = YES;
                 INFOPLIST_FILE = LiveActivity/Info.plist;
                 IPHONEOS_DEPLOYMENT_TARGET = 17.0;

@@ -7,17 +7,19 @@ import VisionKit
 
 struct SharingSettings: View {
     @ObservedObject var store: WalkSharing
-    @State private var setup = false
-    @State private var deleting = false
-    @State private var scanning = false
-    @State private var invite: String?
+    let settingUp: Bool
+    let present: (SharingSheet) -> Void
 
     var body: some View {
         Section {
-            Toggle(AppLanguage.text("Współdzielenie spacerów"), isOn: Binding(get: { store.enabled }, set: { enabled in
-                if enabled { setup = true }
-                else { store.pause() }
-            }))
+            Toggle(AppLanguage.text("Współdzielenie spacerów"), isOn: Binding(
+                get: { store.enabled || settingUp },
+                set: { enabled in
+                    if enabled && !store.enabled { present(.setup) }
+                    if !enabled && store.enabled { store.pause() }
+                }
+            ))
+            .accessibilityIdentifier("walk-sharing-toggle")
             .disabled(!store.available || store.busy)
             if !store.available {
                 Text(AppLanguage.text("Współdzielenie jest niedostępne w tej wersji."))
@@ -38,10 +40,12 @@ struct SharingSettings: View {
                     .disabled(store.busy)
                 }
                 Button(AppLanguage.text("Zaproś nowego opiekuna")) {
-                    Task { invite = await store.invite() }
+                    Task {
+                        if let code = await store.invite() { present(.invitation(code)) }
+                    }
                 }
                 .disabled(store.busy)
-                Button(AppLanguage.text("Dołącz do grupy opiekuna")) { scanning = true }
+                Button(AppLanguage.text("Dołącz do grupy opiekuna")) { present(.scanner) }
                     .disabled(store.busy || !DataScannerViewController.isSupported)
                 if let lastSync = store.lastSync {
                     LabeledContent(AppLanguage.text("Ostatnia synchronizacja"),
@@ -56,12 +60,12 @@ struct SharingSettings: View {
             if let error = store.error ?? store.syncError {
                 Text(error).font(.footnote).foregroundStyle(TrailColor.rust)
                 if store.enabled {
-                    Button(AppLanguage.text("Zaloguj ponownie")) { setup = true }
+                    Button(AppLanguage.text("Zaloguj ponownie")) { present(.setup) }
                         .disabled(store.busy)
                 }
             }
             if store.hasAccount {
-                Button(AppLanguage.text("Usuń konto i dane z chmury"), role: .destructive) { deleting = true }
+                Button(AppLanguage.text("Usuń konto i dane z chmury"), role: .destructive) { present(.deleteAccount) }
                     .disabled(store.busy)
             }
             if store.busy { ProgressView() }
@@ -70,31 +74,63 @@ struct SharingSettings: View {
         } footer: {
             Text(AppLanguage.text("Wyłączenie zatrzymuje synchronizację nowych spacerów. Już zapisane spacery możesz usunąć osobno lub usunąć konto i dane z chmury."))
         }
-        .sheet(isPresented: $setup) { SharingAuthorization(store: store, deleting: false) }
-        .sheet(isPresented: $deleting) { SharingAuthorization(store: store, deleting: true) }
-        .sheet(isPresented: $scanning) {
+    }
+}
+
+enum SharingSheet: Identifiable {
+    case setup
+    case deleteAccount
+    case scanner
+    case invitation(String)
+
+    var id: String {
+        switch self {
+        case .setup: "setup"
+        case .deleteAccount: "deleteAccount"
+        case .scanner: "scanner"
+        case .invitation: "invitation"
+        }
+    }
+
+    var isSetup: Bool {
+        if case .setup = self { return true }
+        return false
+    }
+}
+
+struct SharingSheetView: View {
+    @ObservedObject var store: WalkSharing
+    let sheet: SharingSheet
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        switch sheet {
+        case .setup, .deleteAccount:
+            SharingAuthorization(store: store, deleting: !sheet.isSetup)
+        case .scanner:
             NavigationStack {
-                if DataScannerViewController.isAvailable {
-                    SharingScanner { code in
-                        scanning = false
-                        Task { await store.join(code) }
-                    } failure: {
-                        scanning = false
-                        store.report(AppLanguage.text("Zezwól na dostęp do aparatu, aby zeskanować kod QR."))
-                    }
-                    .navigationTitle(AppLanguage.text("Zeskanuj kod QR"))
-                    .toolbar {
-                        ToolbarItem(placement: .cancellationAction) {
-                            Button(AppLanguage.text("Anuluj")) { scanning = false }
+                Group {
+                    if DataScannerViewController.isAvailable {
+                        SharingScanner { code in
+                            dismiss()
+                            Task { await store.join(code) }
+                        } failure: {
+                            store.report(AppLanguage.text("Zezwól na dostęp do aparatu, aby zeskanować kod QR."))
+                            dismiss()
                         }
+                    } else {
+                        ContentUnavailableView(AppLanguage.text("Aparat niedostępny"), systemImage: "camera")
                     }
-                } else {
-                    ContentUnavailableView(AppLanguage.text("Aparat niedostępny"), systemImage: "camera")
+                }
+                .navigationTitle(AppLanguage.text("Zeskanuj kod QR"))
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button(AppLanguage.text("Anuluj")) { dismiss() }
+                    }
                 }
             }
-        }
-        .sheet(isPresented: Binding(get: { invite != nil }, set: { if !$0 { invite = nil } })) {
-            if let invite { SharingQRCode(code: invite) }
+        case .invitation(let code):
+            SharingQRCode(code: code)
         }
     }
 }
@@ -103,10 +139,16 @@ private struct SharingAuthorization: View {
     @ObservedObject var store: WalkSharing
     let deleting: Bool
     @Environment(\.dismiss) private var dismiss
-    @State private var name = ""
+    @State private var name: String
     @State private var agreement = false
     @State private var nonce = ""
     @State private var error: String?
+
+    init(store: WalkSharing, deleting: Bool) {
+        self.store = store
+        self.deleting = deleting
+        _name = State(initialValue: store.name)
+    }
 
     private var validName: Bool {
         (1...60).contains(name.trimmingCharacters(in: .whitespacesAndNewlines).count)
@@ -121,6 +163,7 @@ private struct SharingAuthorization: View {
                     Section {
                         TextField(AppLanguage.text("Nazwa opiekuna (wymagana)"), text: $name)
                             .textContentType(.nickname)
+                            .accessibilityIdentifier("sharing-caregiver-name")
                         Text(AppLanguage.text("Nowe spacery, ich pełne trasy GPS i Twoja nazwa będą zapisywane w Supabase. Zaproszeni opiekunowie widzą spacery grupy. Administrator ShibaWalk może odczytać trasy i analizować statystyki."))
                         Text(AppLanguage.text("Do statystyk zbiorczych używamy podsumowań spacerów. Wyniki nie zawierają nazw, identyfikatorów opiekunów ani tras GPS."))
                         Toggle(AppLanguage.text("Zgadzam się na zapis i udostępnianie opisane powyżej"), isOn: $agreement)
@@ -145,10 +188,6 @@ private struct SharingAuthorization: View {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(AppLanguage.text("Anuluj")) { dismiss() }.disabled(store.busy)
                 }
-            }
-            .onAppear {
-                name = store.name
-                store.report(nil)
             }
             .interactiveDismissDisabled(store.busy)
         }
