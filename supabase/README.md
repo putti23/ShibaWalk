@@ -48,3 +48,9 @@ Wyniki statystyk zbiorczych pomijają nazwy, identyfikatory opiekunów i trasy. 
 - Przed wydaniem poproś agenta Codex `release_security` o przegląd commitu i sprawdź wynik **Database isolation** w GitHub Actions. Workflow sprawdza każdą PR, commit na `main` oraz tag `v*`. Po pierwszym przebiegu ustaw wymagany check **Database isolation** w regułach ochrony `main`. [GitHub — wymagane kontrole](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches)
 - Lokalnie można wykonać ten sam test w pustej instancji PostgreSQL 17 poleceniem `PGDATABASE=shibawalk_test bash supabase/test-scripts/run.sh`. Test korzysta z osobnych grup i fikcyjnych kont, sprawdza odczyt, zapis, usuwanie, uprawnienia administratora, zaproszenia i widoczność obu kopii tego samego spaceru.
 - Na dwóch urządzeniach zaloguj dwa osobne konta Apple. Zapisz krótki spacer w grupie jednoosobowej, dołącz z drugiego telefonu za pomocą QR, sprawdź nazwę autora i pełną trasę. Drugie konto powinno otrzymać odmowę próby usunięcia cudzego spaceru. Usuń go na pierwszym urządzeniu i sprawdź, czy znika na drugim po synchronizacji. Przetestuj także kolejkę bez sieci, ponowne użycie kodu, wczytanie klucza administratora i usunięcie konta.
+
+## Publiczne trasy
+
+Prywatne grupy używają schematu `walk_sharing`. Jawnie zgłoszone kopie tras oraz zdjęcia są zapisywane oddzielnie w `walk_discovery`. Tabele są niewystawione bezpośrednio przez Data API. Publiczna wyszukiwarka i szczegóły zwracają wyłącznie zatwierdzone materiały. Baza odrzuca więcej niż dwa zdjęcia lub zdjęcie większe niż 1 MB po odkodowaniu.
+
+Administrator ma ekran **Ustawienia → Moderacja tras** z kolejką nowych zgłoszeń i trasami zgłoszonymi przez innych użytkowników. Akceptacja udostępnia trasę na mapie, a odrzucenie usuwa ją z wyników. Autor może ją wycofać, a usunięcie konta usuwa również jego zgłoszenia i publikacje.

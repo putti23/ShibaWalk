@@ -18,6 +18,12 @@ Walk and group summaries help us understand app usage. Aggregate results omit na
 
 Supabase stores sharing data. Apple provides sign-in and, when separately enabled, saves activities to Health and Fitness. Strava receives activities after you separately connect your account. Strava credentials, the configured home zone and heart rate are outside group sync. [Supabase privacy](https://supabase.com/privacy) · [Apple privacy](https://www.apple.com/legal/privacy/) · [Strava privacy](https://www.strava.com/legal/privacy)
 
+## Public routes
+
+You can submit your own route separately for publication. Once approved, the GPS track and its starting point, distance, description and up to two selected photos appear on ShibaWalk’s public map. Choose photos you have rights to use and routes you can share publicly. The app asks for confirmation before submitting. Public submission is optional and leaves the visibility of your other routes unchanged.
+
+Search uses the map center or a rounded phone location. In My publications you can remove a submission or withdraw a published route. Other users can report content for review or hide an author’s routes. Content that breaches someone’s privacy or rights can be removed from the map.
+
 ## Deletion, withdrawal and your rights
 
 Turn off walk sharing in Settings to stop new uploads. You can delete your own shared walk in its details, or remove your profile and cloud walks with “Delete account and cloud data.” Caregivers receive deletions when they sync. A deletion marker prevents the same walk from being uploaded again. You can delete walks recorded on this iPhone separately. Shared data stays in the group until you delete it or delete your account. Backups expire under the provider’s retention rules.

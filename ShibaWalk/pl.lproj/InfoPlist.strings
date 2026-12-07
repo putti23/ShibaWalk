@@ -1,6 +1,6 @@
 "NSHealthShareUsageDescription" = "ShibaWalk może odczytywać tętno do wysyłki do Stravy i sprawdzać istniejące treningi, aby unikać duplikatów w Apple Fitness.";
 "NSLocationAlwaysAndWhenInUseUsageDescription" = "Lokalizacja w tle pozwala zapisywać trasę przy zablokowanym ekranie i wykrywać wejście do strefy domu lub wyjście z niej.";
-"NSLocationWhenInUseUsageDescription" = "Shiba Walk używa dokładnej lokalizacji, aby zapisywać trasę spaceru oraz ustawić dom i obszary autostartu.";
+"NSLocationWhenInUseUsageDescription" = "Shiba Walk używa lokalizacji, aby zapisywać trasy, ustawiać strefy i wyszukiwać pobliskie trasy i wybiegi dla psów.";
 "NSMotionUsageDescription" = "Liczba kroków pomaga automatycznie rozpoznawać początek i koniec spaceru.";
 
 "NSCameraUsageDescription" = "Zeskanuj zaproszenie do grupy spacerów z psem.";

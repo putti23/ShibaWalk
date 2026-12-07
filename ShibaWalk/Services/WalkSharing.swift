@@ -505,6 +505,21 @@ final class WalkSharing: ObservableObject {
         return failed
     }
 
+    func discover<T: Decodable>(_ name: String, _ args: [String: Any] = [:], authenticated: Bool = false,
+                               preferAccount: Bool = false) async throws -> T {
+        guard let api else { throw SharingError.unavailable }
+        let credentials: SharingSession?
+        if authenticated { credentials = try await validSession() }
+        else if preferAccount && hasAccount { credentials = try? await validSession() }
+        else { credentials = nil }
+        return try await api.discover(name, credentials, args)
+    }
+
+    func changeDiscovery(_ name: String, _ args: [String: Any]) async throws {
+        guard let api else { throw SharingError.unavailable }
+        try await api.changeDiscovery(name, validSession(), args)
+    }
+
     func adminStats() async throws -> SharingAdminStats {
         guard isAdmin, let api else { throw SharingError.denied }
         return try await api.call("admin_stats", validSession())

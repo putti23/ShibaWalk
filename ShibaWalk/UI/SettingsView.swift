@@ -4,7 +4,6 @@ import SwiftUI
 
 struct SettingsView: View {
     @ObservedObject var model: WalkModel
-    @Environment(\.dismiss) private var dismiss
     @State private var sheet: Sheet?
 
     private enum Sheet: Identifiable {
@@ -35,6 +34,16 @@ struct SettingsView: View {
                     model.sharing.report(nil)
                     sheet = .sharing(sharingSheet)
                 }
+                if model.sharing.hasAccount || model.sharing.isAdmin {
+                    Section {
+                        if model.sharing.hasAccount {
+                            NavigationLink(AppLanguage.text("Moje publikacje")) { PublishedWalkManager(store: model.sharing) }
+                        }
+                        if model.sharing.isAdmin {
+                            NavigationLink(AppLanguage.text("Moderacja tras")) { PublicRouteReviewQueue(store: model.sharing) }
+                        }
+                    }
+                }
                 heartRate
                 appleFitness
                 diagnostics
@@ -44,11 +53,6 @@ struct SettingsView: View {
             .background(TrailColor.canvas)
             .navigationTitle(AppLanguage.text("Ustawienia"))
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(AppLanguage.text("Gotowe")) { dismiss() }.fontWeight(.semibold)
-                }
-            }
         }
         .sheet(item: $sheet) { sheet in
             switch sheet {

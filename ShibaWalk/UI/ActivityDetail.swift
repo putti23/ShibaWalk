@@ -16,7 +16,23 @@ struct ActivityDetail: View {
                     VStack(alignment: .leading, spacing: 18) {
                         summary(walk)
                         route(walk)
-                        if model.sharing.isOwn(walk) { deleteButton }
+                        if model.sharing.isOwn(walk) {
+                            if walk.routeSegments.contains(where: { $0.count >= 2 }) {
+                                if model.sharing.hasAccount {
+                                    NavigationLink {
+                                        PublishWalkView(store: model.sharing, walk: walk)
+                                    } label: {
+                                        Label(AppLanguage.text("Publikacja trasy"), systemImage: "globe.europe.africa")
+                                            .frame(maxWidth: .infinity, minHeight: 44)
+                                    }
+                                    .buttonStyle(.bordered)
+                                } else {
+                                    Text(AppLanguage.text("Zaloguj się we współdzieleniu spacerów, aby opublikować trasę."))
+                                        .font(.footnote).foregroundStyle(TrailColor.muted)
+                                }
+                            }
+                            deleteButton
+                        }
                     }
                     .padding(22)
                     .frame(maxWidth: 570)

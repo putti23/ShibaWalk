@@ -137,6 +137,15 @@ final class SharingAPI: NSObject, URLSessionTaskDelegate {
         _ = try await post("rest/v1/rpc/sharing_" + name, session: session, body: args)
     }
 
+    @MainActor
+    func discover<T: Decodable>(_ name: String, _ session: SharingSession?, _ args: [String: Any]) async throws -> T {
+        try decode(await post("rest/v1/rpc/discovery_" + name, session: session, body: args))
+    }
+
+    func changeDiscovery(_ name: String, _ session: SharingSession, _ args: [String: Any]) async throws {
+        _ = try await post("rest/v1/rpc/discovery_" + name, session: session, body: args)
+    }
+
     private func decode<T: Decodable>(_ data: Data) throws -> T {
         let decoder = JSONDecoder()
         decoder.keyDecodingStrategy = .convertFromSnakeCase

@@ -17,9 +17,9 @@
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>1.5</string>
+	<string>1.6</string>
 	<key>CFBundleVersion</key>
-	<string>9</string>
+	<string>10</string>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>
@@ -42,7 +42,7 @@
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
 	<string>Background location lets Shiba Walk record your route with the screen locked and detect entry to or exit from your home zone.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Shiba Walk uses precise location to record your route and set your home and automatic start zones.</string>
+	<string>Shiba Walk uses your location to record walks, set zones and find nearby public routes and dog parks.</string>
 	<key>NSMotionUsageDescription</key>
 	<string>Step counts help Shiba Walk recognize when you start and stop walking.</string>
 	<key>NSCameraUsageDescription</key>

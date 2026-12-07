@@ -18,6 +18,12 @@ Do statystyk korzystania z aplikacji wykorzystujemy podsumowania spacerów i gru
 
 Supabase przechowuje dane współdzielenia. Apple obsługuje logowanie, a po odrębnym włączeniu także zapis aktywności w Zdrowiu i Fitness. Strava otrzymuje aktywności po odrębnym połączeniu konta. Dane uwierzytelniające Stravy, ustawienie strefy domu i tętno pozostają poza synchronizacją grupy. [Prywatność Supabase](https://supabase.com/privacy) · [Prywatność Apple](https://www.apple.com/legal/privacy/pl/) · [Prywatność Stravy](https://www.strava.com/legal/privacy)
 
+## Publiczne trasy
+
+Możesz osobno zgłosić własny ślad do publikacji. Po zatwierdzeniu trasa GPS z punktem startowym, dystans, dodany opis i maksymalnie dwa wybrane zdjęcia są widoczne na publicznej mapie ShibaWalk. Wybieraj zdjęcia, do których masz prawa, i trasy, których przebieg możesz udostępnić. Przed wysłaniem aplikacja wyświetli potwierdzenie. Zgłoszenie publikacji jest dobrowolne i nie zmienia widoczności innych tras.
+
+Wyszukiwanie używa współrzędnych środka mapy albo zaokrąglonego położenia telefonu. W „Moich publikacjach” możesz usunąć zgłoszoną trasę lub wycofać trasę publiczną. Inne osoby mogą zgłosić materiał do moderacji i ukryć trasy autora. Materiały naruszające cudzą prywatność lub prawa mogą zostać usunięte z mapy.
+
 ## Usuwanie, wycofanie zgody i Twoje prawa
 
 W ustawieniach możesz wyłączyć współdzielenie, aby zatrzymać kolejne przesyłanie. Własny spacer możesz usunąć z grupy w jego szczegółach, a profil i swoje trasy w chmurze za pomocą opcji „Usuń konto i dane z chmury”. Usunięcie spaceru jest przekazywane opiekunom przy synchronizacji. Znacznik usunięcia zapobiega ponownemu wgraniu usuniętego zapisu. Spacery zapisane na tym iPhonie możesz usuwać osobno. Dane udostępnione pozostają w grupie do ich usunięcia lub usunięcia konta, a kopie zapasowe wygasają według zasad dostawcy.

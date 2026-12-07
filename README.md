@@ -56,3 +56,9 @@ W wersji 1.5 (7) ekran **Ustawienia → Współdzielenie spacerów** umożliwia 
 ## Apple Fitness
 
 W kompilacji z HealthKit włącz **Ustawienia → Apple Fitness → Zapisuj spacery w Apple Fitness**. Nowe spacery i wędrówki nagrane na tym iPhonie mogą być zapisane w Zdrowiu wraz z dystansem i trasą. ShibaWalk sprawdza treningi udostępnione przez Zdrowie, aby pominąć aktywność już widoczną w Fitness.
+
+## Publiczne spacery i wybiegi
+
+W wersji 1.6 możesz zgłosić własny ślad GPS z opisem i maksymalnie dwoma zdjęciami w szczegółach aktywności. Aplikacja zapisuje pomniejszone pliki JPEG do 1 MB każdy. Zatwierdzone trasy pojawiają się w zakładce **Wyszukaj**. W **Ustawienia → Moje publikacje** zobaczysz status i możesz wycofać trasę.
+
+[Źródła i licencja katalogu wybiegów](docs/dog-parks-krakow.md)

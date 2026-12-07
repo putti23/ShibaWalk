@@ -4,9 +4,9 @@ import SwiftUI
 
 struct Dashboard: View {
     @ObservedObject var model: WalkModel
-    @State private var showsSettings = false
+    let openHistory: () -> Void
+    let openSettings: () -> Void
     @State private var showsLiveMap = false
-    @State private var selectedWalk: Walk?
     @State private var recordingToDiscard: UUID?
 
     private var alertPresented: Binding<Bool> {
@@ -24,8 +24,9 @@ struct Dashboard: View {
                 if let recording = model.current { activePanel(recording) }
                 else { startPanel }
                 automationCard
-                statistics
-                history
+                Button(action: openHistory) { statistics }.buttonStyle(.plain)
+                    .accessibilityHint(AppLanguage.text("Otwiera historię aktywności."))
+                WalkHistory(model: model, limit: 5, openHistory: openHistory, openSettings: openSettings)
             }
             .padding(.horizontal, 22)
             .padding(.top, 12)
@@ -35,9 +36,7 @@ struct Dashboard: View {
         }
         .background(TrailColor.canvas.ignoresSafeArea())
         .foregroundStyle(TrailColor.ink)
-        .sheet(isPresented: $showsSettings) { SettingsView(model: model) }
         .fullScreenCover(isPresented: $showsLiveMap) { LiveWalkView(model: model) }
-        .sheet(item: $selectedWalk) { walk in ActivityDetail(model: model, walkID: walk.id) }
         .confirmationDialog(AppLanguage.text("Odrzucić nagranie?"), isPresented: discardPresented, titleVisibility: .visible,
                             presenting: recordingToDiscard) { id in
             Button(AppLanguage.text("Odrzuć nagranie"), role: .destructive) { model.discardRecording(id) }
@@ -69,7 +68,7 @@ struct Dashboard: View {
                 .accessibilityAddTraits(.isHeader)
             Spacer()
             Button {
-                showsSettings = true
+                openSettings()
             } label: {
                 Image(systemName: "gearshape")
                     .font(.system(size: 20, weight: .semibold))
@@ -254,7 +253,7 @@ struct Dashboard: View {
     private var automationCard: some View {
         let status = model.detectionStatus
         return Button {
-            showsSettings = true
+            openSettings()
         } label: {
             HStack(spacing: 12) {
                 Image(systemName: status.icon)
@@ -338,12 +337,56 @@ struct Dashboard: View {
         .accessibilityElement(children: .combine)
     }
 
-    private var history: some View {
+}
+
+struct WalkHistory: View {
+    private enum Source: Hashable { case own, group }
+
+    @ObservedObject var model: WalkModel
+    var limit: Int? = nil
+    var openHistory: (() -> Void)? = nil
+    let openSettings: () -> Void
+    @State private var selectedWalk: Walk?
+    @State private var source = Source.own
+
+    private var walks: [Walk] {
+        if let limit { return Array(model.walks.prefix(limit)) }
+        switch source {
+        case .own:
+            return model.walks.filter { model.sharing.isOwn($0) }
+        case .group:
+            guard let dog = model.sharing.selectedDog else { return [] }
+            return model.walks.filter { $0.sharingAssignment?.dog == dog }
+        }
+    }
+
+    var body: some View {
+        Group {
+            if limit == nil {
+                ScrollView {
+                    list.padding(22).frame(maxWidth: 570).frame(maxWidth: .infinity)
+                }
+                .background(TrailColor.canvas.ignoresSafeArea())
+            } else {
+                list
+            }
+        }
+        .sheet(item: $selectedWalk) { walk in ActivityDetail(model: model, walkID: walk.id) }
+    }
+
+    private var list: some View {
         VStack(alignment: .leading, spacing: 11) {
-            Text(AppLanguage.text("Ostatnie aktywności"))
+            Text(AppLanguage.text(limit == nil ? "Historia" : "Ostatnie aktywności"))
                 .font(.system(.title2, design: .serif, weight: .semibold))
                 .accessibilityAddTraits(.isHeader)
-            if model.walks.isEmpty {
+            if limit == nil && model.sharing.enabled {
+                Picker(AppLanguage.text("Historia"), selection: $source) {
+                    Text(AppLanguage.text("Moje aktywności")).tag(Source.own)
+                    Text(AppLanguage.text("Grupa")).tag(Source.group)
+                }
+                .pickerStyle(.segmented)
+            }
+            if walks.isEmpty {
                 HStack(spacing: 13) {
                     Image(systemName: "point.topleft.down.to.point.bottomright.curvepath")
                         .font(.title2)
@@ -362,11 +405,17 @@ struct Dashboard: View {
                 .overlay { RoundedRectangle(cornerRadius: 18).strokeBorder(TrailColor.border) }
             } else {
                 LazyVStack(spacing: 9) {
-                    ForEach(model.walks) { walk in
+                    ForEach(walks) { walk in
                         ActivityRow(walk: walk, model: model,
                                     openDetails: { selectedWalk = walk },
-                                    openSettings: { showsSettings = true })
+                                    openSettings: openSettings)
                     }
+                }
+            }
+            if let openHistory {
+                Button(action: openHistory) {
+                    Label(AppLanguage.text("Zobacz całą historię"), systemImage: "arrow.right")
+                        .font(.subheadline.weight(.semibold))
                 }
             }
         }
@@ -429,8 +478,7 @@ private struct ActivityRow: View {
                     .font(.caption)
                     .foregroundStyle(TrailColor.muted)
                 if walk.fitnessExport == .saved {
-                    Image(systemName: "heart.fill")
-                        .foregroundStyle(TrailColor.rust)
+                    FitnessMark()
                         .accessibilityLabel(AppLanguage.text("Zapisano w Apple Fitness"))
                 }
                 if model.sharing.isDuplicate(walk) {
@@ -440,6 +488,7 @@ private struct ActivityRow: View {
                 }
                 if model.sharing.isUploaded(walk) {
                     Image(systemName: "cylinder.split.1x2.fill")
+                        .font(.system(size: 10, weight: .medium))
                         .foregroundStyle(.gray)
                         .accessibilityLabel(AppLanguage.text("Zapisano w chmurze"))
                 }
@@ -491,6 +540,24 @@ private struct ActivityRow: View {
                 Text(message).font(.caption).foregroundStyle(TrailColor.muted)
             }
         }
+    }
+}
+
+private struct FitnessMark: View {
+    var body: some View {
+        ZStack {
+            ring(.pink, inset: 0, progress: 0.88)
+            ring(.green, inset: 2.5, progress: 0.72)
+            ring(.cyan, inset: 5, progress: 0.58)
+        }
+        .frame(width: 14, height: 14)
+    }
+
+    private func ring(_ color: Color, inset: CGFloat, progress: CGFloat) -> some View {
+        Circle().trim(from: 0, to: progress)
+            .stroke(color, style: StrokeStyle(lineWidth: 1.65, lineCap: .round))
+            .rotationEffect(.degrees(-90))
+            .padding(inset)
     }
 }
 

@@ -34,6 +34,12 @@
 		E80043AD78464ACFB9BFEC9F /* AppleFitness.swift in Sources */ = {isa = PBXBuildFile; fileRef = A07C94003E324BAAA14323B2 /* AppleFitness.swift */; };
 		1BD56BCEE7A542C4BD676010 /* sharing-terms.pl.md in Resources */ = {isa = PBXBuildFile; fileRef = B9A1902101344BC09B91C829 /* sharing-terms.pl.md */; };
 		54092823BB9F45B5A03D169A /* sharing-terms.en.md in Resources */ = {isa = PBXBuildFile; fileRef = B77B91FF544E42A886479922 /* sharing-terms.en.md */; };
+		675C2443B59B47288F2A6664 /* Discovery.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4365EF5680B54F849088ED80 /* Discovery.swift */; };
+		B4FA43DDC849456498A9CF62 /* DiscoveryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8649D7B75B34C8AA7C24D71 /* DiscoveryView.swift */; };
+		282FBBC2FCCE4D8C90E08D31 /* PublicWalks.swift in Sources */ = {isa = PBXBuildFile; fileRef = 05CAC3EA6ECD4DF08F1BAA90 /* PublicWalks.swift */; };
+		3CC180D0ABD54F19A60FDCA2 /* dog-parks-krakow.json in Resources */ = {isa = PBXBuildFile; fileRef = E59634B25F9243308CB14179 /* dog-parks-krakow.json */; };
+		BBD76D056255436BA3AAB1F2 /* reduta-dog-park.jpg in Resources */ = {isa = PBXBuildFile; fileRef = E0E92B7D626441B8ACAF6F60 /* reduta-dog-park.jpg */; };
+		3D46FE48438847B08FEEFE60 /* reduta-park-view.jpg in Resources */ = {isa = PBXBuildFile; fileRef = 9231C5BF526C4BF6B65016E9 /* reduta-park-view.jpg */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -76,6 +82,12 @@
 		A07C94003E324BAAA14323B2 /* AppleFitness.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AppleFitness.swift; path = Services/AppleFitness.swift; sourceTree = "<group>"; };
 		B9A1902101344BC09B91C829 /* sharing-terms.pl.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; name = "sharing-terms.pl.md"; path = "../docs/sharing-terms.pl.md"; sourceTree = "<group>"; };
 		B77B91FF544E42A886479922 /* sharing-terms.en.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; name = "sharing-terms.en.md"; path = "../docs/sharing-terms.en.md"; sourceTree = "<group>"; };
+		4365EF5680B54F849088ED80 /* Discovery.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "Discovery.swift"; path = "Core/Discovery.swift"; sourceTree = "<group>"; };
+		A8649D7B75B34C8AA7C24D71 /* DiscoveryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "DiscoveryView.swift"; path = "UI/DiscoveryView.swift"; sourceTree = "<group>"; };
+		05CAC3EA6ECD4DF08F1BAA90 /* PublicWalks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "PublicWalks.swift"; path = "UI/PublicWalks.swift"; sourceTree = "<group>"; };
+		E59634B25F9243308CB14179 /* dog-parks-krakow.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; name = "dog-parks-krakow.json"; path = "Resources/dog-parks-krakow.json"; sourceTree = "<group>"; };
+		E0E92B7D626441B8ACAF6F60 /* reduta-dog-park.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; name = "reduta-dog-park.jpg"; path = "Resources/reduta-dog-park.jpg"; sourceTree = "<group>"; };
+		9231C5BF526C4BF6B65016E9 /* reduta-park-view.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; name = "reduta-park-view.jpg"; path = "Resources/reduta-park-view.jpg"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -106,6 +118,12 @@
 				7DC6BEE805D5405E9932B89C /* WalkSharing.swift */,
 				9560E46E31EE4D1CB741EDDE /* SharingSettings.swift */,
 				A07C94003E324BAAA14323B2 /* AppleFitness.swift */,
+				4365EF5680B54F849088ED80 /* Discovery.swift */,
+				A8649D7B75B34C8AA7C24D71 /* DiscoveryView.swift */,
+				05CAC3EA6ECD4DF08F1BAA90 /* PublicWalks.swift */,
+				E59634B25F9243308CB14179 /* dog-parks-krakow.json */,
+				E0E92B7D626441B8ACAF6F60 /* reduta-dog-park.jpg */,
+				9231C5BF526C4BF6B65016E9 /* reduta-park-view.jpg */,
 				FFA8A303701E91D0C72E8AEF /* Activity.swift */,
 				6809CF776BAB6573F79658F4 /* FIT.swift */,
 				676D11C9753643C387E2166C,
@@ -209,6 +227,9 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				3CC180D0ABD54F19A60FDCA2 /* dog-parks-krakow.json in Resources */,
+				BBD76D056255436BA3AAB1F2 /* reduta-dog-park.jpg in Resources */,
+				3D46FE48438847B08FEEFE60 /* reduta-park-view.jpg in Resources */,
 				D0ADC22F3C046CC76298F620 /* Assets.xcassets in Resources */,
 				C9392E19FD5C4E73924E3920 /* PrivacyInfo.xcprivacy in Resources */,
 				54092823BB9F45B5A03D169A /* sharing-terms.en.md in Resources */,
@@ -230,6 +251,9 @@
 				69FAF1A7702E439884C5742D /* WalkSharing.swift in Sources */,
 				3D63DEFC820C43D28BF713A5 /* SharingSettings.swift in Sources */,
 				E80043AD78464ACFB9BFEC9F /* AppleFitness.swift in Sources */,
+				675C2443B59B47288F2A6664 /* Discovery.swift in Sources */,
+				B4FA43DDC849456498A9CF62 /* DiscoveryView.swift in Sources */,
+				282FBBC2FCCE4D8C90E08D31 /* PublicWalks.swift in Sources */,
 				C3A9AFDE2EF684614C7D6FD7 /* Activity.swift in Sources */,
 				0469C32E1221E9FC69D17AC6 /* FIT.swift in Sources */,
 				3151092EE5D6680347A8CC8A /* HeartRate.swift in Sources */,
@@ -535,12 +559,12 @@
             buildSettings = {
                 APPLICATION_EXTENSION_API_ONLY = YES;
                 CODE_SIGN_STYLE = Automatic;
-                CURRENT_PROJECT_VERSION = 9;
+                CURRENT_PROJECT_VERSION = 10;
                 GENERATE_INFOPLIST_FILE = YES;
                 INFOPLIST_FILE = LiveActivity/Info.plist;
                 IPHONEOS_DEPLOYMENT_TARGET = 17.0;
                 LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
-                MARKETING_VERSION = 1.5;
+                MARKETING_VERSION = 1.6;
                 PRODUCT_BUNDLE_IDENTIFIER = pl.shibawalk.personal.LiveActivity;
                 PRODUCT_NAME = "$(TARGET_NAME)";
                 SKIP_INSTALL = YES;
@@ -554,12 +578,12 @@
             buildSettings = {
                 APPLICATION_EXTENSION_API_ONLY = YES;
                 CODE_SIGN_STYLE = Automatic;
-                CURRENT_PROJECT_VERSION = 9;
+                CURRENT_PROJECT_VERSION = 10;
                 GENERATE_INFOPLIST_FILE = YES;
                 INFOPLIST_FILE = LiveActivity/Info.plist;
                 IPHONEOS_DEPLOYMENT_TARGET = 17.0;
                 LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
-                MARKETING_VERSION = 1.5;
+                MARKETING_VERSION = 1.6;
                 PRODUCT_BUNDLE_IDENTIFIER = pl.shibawalk.personal.LiveActivity;
                 PRODUCT_NAME = "$(TARGET_NAME)";
                 SKIP_INSTALL = YES;
@@ -573,12 +597,12 @@
             buildSettings = {
                 APPLICATION_EXTENSION_API_ONLY = YES;
                 CODE_SIGN_STYLE = Automatic;
-                CURRENT_PROJECT_VERSION = 9;
+                CURRENT_PROJECT_VERSION = 10;
                 GENERATE_INFOPLIST_FILE = YES;
                 INFOPLIST_FILE = LiveActivity/Info.plist;
                 IPHONEOS_DEPLOYMENT_TARGET = 17.0;
                 LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
-                MARKETING_VERSION = 1.5;
+                MARKETING_VERSION = 1.6;
                 PRODUCT_BUNDLE_IDENTIFIER = pl.shibawalk.personal.LiveActivity;
                 PRODUCT_NAME = "$(TARGET_NAME)";
                 SKIP_INSTALL = YES;
@@ -592,12 +616,12 @@
             buildSettings = {
                 APPLICATION_EXTENSION_API_ONLY = YES;
                 CODE_SIGN_STYLE = Automatic;
-                CURRENT_PROJECT_VERSION = 9;
+                CURRENT_PROJECT_VERSION = 10;
                 GENERATE_INFOPLIST_FILE = YES;
                 INFOPLIST_FILE = LiveActivity/Info.plist;
                 IPHONEOS_DEPLOYMENT_TARGET = 17.0;
                 LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
-                MARKETING_VERSION = 1.5;
+                MARKETING_VERSION = 1.6;
                 PRODUCT_BUNDLE_IDENTIFIER = pl.shibawalk.personal.LiveActivity;
                 PRODUCT_NAME = "$(TARGET_NAME)";
                 SKIP_INSTALL = YES;

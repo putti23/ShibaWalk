@@ -10,7 +10,7 @@ struct ShibaWalkApp: App {
 
     var body: some Scene {
         WindowGroup {
-            Dashboard(model: model)
+            ShibaTabs(model: model)
                 .environment(\.locale, AppLanguage.locale)
                 .preferredColorScheme(.light)
                 .tint(TrailColor.pine)
@@ -18,6 +18,30 @@ struct ShibaWalkApp: App {
                     if phase == .active { model.becameActive() }
                     else if phase == .background { model.becameInactive() }
                 }
+        }
+    }
+}
+
+private struct ShibaTabs: View {
+    private enum Tab: Hashable { case start, history, discover, settings }
+
+    @ObservedObject var model: WalkModel
+    @State private var tab = Tab.start
+
+    var body: some View {
+        TabView(selection: $tab) {
+            Dashboard(model: model, openHistory: { tab = .history }, openSettings: { tab = .settings })
+                .tabItem { Label(AppLanguage.text("Start"), systemImage: "house.fill") }
+                .tag(Tab.start)
+            WalkHistory(model: model, openSettings: { tab = .settings })
+                .tabItem { Label(AppLanguage.text("Historia"), systemImage: "clock.arrow.circlepath") }
+                .tag(Tab.history)
+            DiscoveryView(store: model.sharing)
+                .tabItem { Label(AppLanguage.text("Wyszukaj"), systemImage: "magnifyingglass") }
+                .tag(Tab.discover)
+            SettingsView(model: model)
+                .tabItem { Label(AppLanguage.text("Ustawienia"), systemImage: "gearshape.fill") }
+                .tag(Tab.settings)
         }
     }
 }
