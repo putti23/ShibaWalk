@@ -36,16 +36,16 @@ final class Strava: NSObject, ASWebAuthenticationPresentationContextProviding {
         var explanation: String? {
             let fields = errors?.compactMap(\.field) ?? []
             if fields.contains("client_secret") {
-                return "Strava odrzuciła Client Secret. Skopiuj go z wiersza Client secret w panelu API."
+                return AppLanguage.text("Strava odrzuciła Client Secret. Skopiuj go z wiersza Client secret w panelu API.")
             }
             if fields.contains("client_id") {
-                return "Strava odrzuciła Client ID. Skopiuj identyfikator klienta z panelu API."
+                return AppLanguage.text("Strava odrzuciła Client ID. Skopiuj identyfikator klienta z panelu API.")
             }
             if fields.contains("code") || error == "invalid_grant" {
-                return "Strava odrzuciła kod logowania. Zacznij połączenie od przycisku „Połącz ze Strava”."
+                return AppLanguage.text("Strava odrzuciła kod logowania. Zacznij połączenie od przycisku „Połącz ze Strava”.")
             }
             if error == "invalid_client" {
-                return "Strava odrzuciła dane klienta. Sprawdź Client ID i Client Secret w panelu API."
+                return AppLanguage.text("Strava odrzuciła dane klienta. Sprawdź Client ID i Client Secret w panelu API.")
             }
             return nil
         }
@@ -72,20 +72,20 @@ final class Strava: NSObject, ASWebAuthenticationPresentationContextProviding {
 
         var errorDescription: String? {
             switch self {
-            case .configuration: return "Wpisz numeryczny Client ID oraz Client Secret z panelu Strava."
-            case .authentication: return "Logowanie do Strava nie powiodło się. Spróbuj ponownie."
-            case .scope: return "Podczas logowania zezwól aplikacji na zapisywanie aktywności."
-            case .disconnected: return "Połącz konto Strava w ustawieniach."
-            case .wrongAthlete: return "Połącz konto Strava, z którego rozpoczęto wysyłkę tej aktywności."
-            case .request(401), .request(403): return "Strava odrzuciła dostęp. Połącz konto ponownie."
-            case .request(429): return "Osiągnięto limit Strava. Spróbuj ponownie później."
-            case .request(let code): return "Strava zwróciła błąd HTTP \(code)."
+            case .configuration: return AppLanguage.text("Wpisz numeryczny Client ID oraz Client Secret z panelu Strava.")
+            case .authentication: return AppLanguage.text("Logowanie do Strava nie powiodło się. Spróbuj ponownie.")
+            case .scope: return AppLanguage.text("Podczas logowania zezwól aplikacji na zapisywanie aktywności.")
+            case .disconnected: return AppLanguage.text("Połącz konto Strava w ustawieniach.")
+            case .wrongAthlete: return AppLanguage.text("Połącz konto Strava, z którego rozpoczęto wysyłkę tej aktywności.")
+            case .request(401), .request(403): return AppLanguage.text("Strava odrzuciła dostęp. Połącz konto ponownie.")
+            case .request(429): return AppLanguage.text("Osiągnięto limit Strava. Spróbuj ponownie później.")
+            case .request(let code): return AppLanguage.text("Strava zwróciła błąd HTTP %lld.", Int(code))
             case .tokenExchange(let status, let detail):
-                let fallback = "Strava odrzuciła wymianę kodu logowania."
+                let fallback = AppLanguage.text("Strava odrzuciła wymianę kodu logowania.")
                 return "\(detail ?? fallback) (HTTP \(status))"
             case .processing(let message): return message
-            case .invalidResponse: return "Strava zwróciła nieoczekiwaną odpowiedź."
-            case .keychain(let status): return "Pęk kluczy jest niedostępny (\(status))."
+            case .invalidResponse: return AppLanguage.text("Strava zwróciła nieoczekiwaną odpowiedź.")
+            case .keychain(let status): return AppLanguage.text("Pęk kluczy jest niedostępny (%lld).", Int(status))
             }
         }
 
@@ -177,7 +177,7 @@ final class Strava: NSObject, ASWebAuthenticationPresentationContextProviding {
     func createUpload(walk: Walk, file: Data) async throws -> Upload {
         let boundary = "ShibaWalk-\(UUID().uuidString)"
         var body = Data()
-        let fields = [("name", walk.kind.title), ("data_type", "fit"), ("external_id", walk.externalID)]
+        let fields = [("name", walk.stravaTitle ?? walk.kind.title), ("data_type", "fit"), ("external_id", walk.externalID)]
         for (name, value) in fields {
             body.append(contentsOf: "--\(boundary)\r\nContent-Disposition: form-data; name=\"\(name)\"\r\n\r\n\(value)\r\n".utf8)
         }

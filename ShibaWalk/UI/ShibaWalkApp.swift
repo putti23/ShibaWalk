@@ -10,7 +10,7 @@ struct ShibaWalkApp: App {
     var body: some Scene {
         WindowGroup {
             Dashboard(model: model)
-                .environment(\.locale, Locale(identifier: "pl_PL"))
+                .environment(\.locale, AppLanguage.locale)
                 .preferredColorScheme(.light)
                 .tint(TrailColor.pine)
                 .onChange(of: scenePhase, initial: true) { _, phase in
@@ -44,7 +44,7 @@ enum TrailColor {
 }
 
 enum TrailFormat {
-    static let locale = Locale(identifier: "pl_PL")
+    static let locale = AppLanguage.locale
 
     static func kilometers(_ meters: Double) -> String {
         (meters / 1_000).formatted(.number.precision(.fractionLength(2)).locale(locale))
@@ -62,7 +62,7 @@ enum TrailFormat {
         let seconds = Int(max(0, interval))
         if seconds < 60 { return "\(seconds) s" }
         if seconds < 3_600 { return "\(seconds / 60) min" }
-        return "\(seconds / 3_600) godz. \((seconds / 60) % 60) min"
+        return AppLanguage.text("%lld godz. %lld min", seconds / 3_600, (seconds / 60) % 60)
     }
 }
 

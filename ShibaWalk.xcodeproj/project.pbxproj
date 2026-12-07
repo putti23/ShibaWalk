@@ -1,260 +1,279 @@
 // !$*UTF8*$!
 {
 	archiveVersion = 1;
-	classes = {};
+	classes = {
+	};
 	objectVersion = 56;
 	objects = {
-		C3A9AFDE2EF684614C7D6FD7 /* Activity.swift */ = {
-			isa = PBXBuildFile;
-			fileRef = FFA8A303701E91D0C72E8AEF /* Activity.swift */;
+
+/* Begin PBXBuildFile section */
+		5ED639C3C97347F8B4F78902 /* ActivityDetail.swift in Sources */ = {isa = PBXBuildFile; fileRef = BE05579E3BA84B25A2D3FD86 /* ActivityDetail.swift */; };
+		0469C32E1221E9FC69D17AC6 /* FIT.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6809CF776BAB6573F79658F4 /* FIT.swift */; };
+		0A1ACD5BC5708667ECD3E4E6 /* Strava.swift in Sources */ = {isa = PBXBuildFile; fileRef = 383391315BD7E01E752FE97F /* Strava.swift */; };
+		10B5B6857BB0767D6EADAF52 /* WalkModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6CF89457223BF71F2732BCBC /* WalkModel.swift */; };
+		3151092EE5D6680347A8CC8A /* HeartRate.swift in Sources */ = {isa = PBXBuildFile; fileRef = F4F7D60A3B47DA47C5CC1D28 /* HeartRate.swift */; };
+		6031BE795AACFD62D2AB8DDF /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD9EF512637853F229843C58 /* SettingsView.swift */; };
+		7B2B923D16F3A36A6ACC1423 /* Dashboard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 431E97A2AC20C72DC81EB854 /* Dashboard.swift */; };
+		89F60C46AE883B68E7ADF783 /* ShibaWalkApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 98F9E77B6125B145FD717197 /* ShibaWalkApp.swift */; };
+		C3A9AFDE2EF684614C7D6FD7 /* Activity.swift in Sources */ = {isa = PBXBuildFile; fileRef = FFA8A303701E91D0C72E8AEF /* Activity.swift */; };
+		D0ADC22F3C046CC76298F620 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 05529D7BAF9BE1F1AD75AA78 /* Assets.xcassets */; };
+		C9392E19FD5C4E73924E3920 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 43A631B4209C4CCDA6CEB0D1 /* PrivacyInfo.xcprivacy */; };
+		DA8C9F6C1C5DC1370AD80BB5 /* Journal.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD2BE5633D7074135861DE82 /* Journal.swift */; };
+		9B40442D51BF469D9E0E4B92 = {isa = PBXBuildFile; fileRef = 676D11C9753643C387E2166C; };
+		FD376C8DD1B845D287FB4D26 = {isa = PBXBuildFile; fileRef = FC8ECC0E13A349C0985133AD; };
+		E0CB534C527B45778C6C2400 = {isa = PBXBuildFile; fileRef = 049BDA52AE124C1E823C3B82; };
+		033AB68AACED4F0B839B7E2A = {isa = PBXBuildFile; fileRef = FC8ECC0E13A349C0985133AD; };
+		5E5A6EA9B0DA4AE4B9E99774 = {isa = PBXBuildFile; fileRef = 90ECF85A34024F2A83809575; };
+		83754E96BCB947518F8B9424 = {isa = PBXBuildFile; fileRef = 6E6FB16C303F4FE9BFF4F6F1; };
+		E9B7955312A24C788E8237BA = {isa = PBXBuildFile; fileRef = C82138508D9D49C7AC66DC2B; };
+		C16FFEF221AE4D169D68E985 = {isa = PBXBuildFile; fileRef = 3FBFF76AD2E442C6A117C1CC; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		4E56BBDC09164B56A58C74BD = {isa = PBXContainerItemProxy; containerPortal = D48B90DFFC29315696903F24; proxyType = 1; remoteGlobalIDString = FF3FDBF3331440499E23A49C; remoteInfo = ShibaWalkLive; };
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		D8383B71D531498CBF58DB33 /* Embed Foundation Extensions */ = {isa = PBXCopyFilesBuildPhase; buildActionMask = 2147483647; dstPath = ""; dstSubfolderSpec = 13; files = (C16FFEF221AE4D169D68E985,); name = "Embed Foundation Extensions"; runOnlyForDeploymentPostprocessing = 0; };
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXFileReference section */
+		BE05579E3BA84B25A2D3FD86 /* ActivityDetail.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ActivityDetail.swift; path = UI/ActivityDetail.swift; sourceTree = "<group>"; };
+		05529D7BAF9BE1F1AD75AA78 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		43A631B4209C4CCDA6CEB0D1 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		383391315BD7E01E752FE97F /* Strava.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = Strava.swift; path = Services/Strava.swift; sourceTree = "<group>"; };
+		431E97A2AC20C72DC81EB854 /* Dashboard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = Dashboard.swift; path = UI/Dashboard.swift; sourceTree = "<group>"; };
+		58349AD7106D122C25D2AE4C /* HealthKit.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = HealthKit.entitlements; sourceTree = "<group>"; };
+		6809CF776BAB6573F79658F4 /* FIT.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = FIT.swift; path = Core/FIT.swift; sourceTree = "<group>"; };
+		6CF89457223BF71F2732BCBC /* WalkModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = WalkModel.swift; path = Services/WalkModel.swift; sourceTree = "<group>"; };
+		8873151C067A966D8A2B0623 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		98F9E77B6125B145FD717197 /* ShibaWalkApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ShibaWalkApp.swift; path = UI/ShibaWalkApp.swift; sourceTree = "<group>"; };
+		DD2BE5633D7074135861DE82 /* Journal.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = Journal.swift; path = Services/Journal.swift; sourceTree = "<group>"; };
+		F4F7D60A3B47DA47C5CC1D28 /* HeartRate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = HeartRate.swift; path = Services/HeartRate.swift; sourceTree = "<group>"; };
+		FC4DA302CFA48D17285EBD97 /* ShibaWalk.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; path = ShibaWalk.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		FD9EF512637853F229843C58 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SettingsView.swift; path = UI/SettingsView.swift; sourceTree = "<group>"; };
+		FFA8A303701E91D0C72E8AEF /* Activity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = Activity.swift; path = Core/Activity.swift; sourceTree = "<group>"; };
+		676D11C9753643C387E2166C /* AppLanguage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AppLanguage.swift; path = Core/AppLanguage.swift; sourceTree = "<group>"; };
+		FC8ECC0E13A349C0985133AD /* WalkActivityAttributes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = WalkActivityAttributes.swift; path = Core/WalkActivityAttributes.swift; sourceTree = "<group>"; };
+		049BDA52AE124C1E823C3B82 /* WalkLiveActivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = WalkLiveActivity.swift; path = Services/WalkLiveActivity.swift; sourceTree = "<group>"; };
+		90ECF85A34024F2A83809575 /* WalkActivityWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = WalkActivityWidget.swift; path = WalkActivityWidget.swift; sourceTree = "<group>"; };
+		3FBFF76AD2E442C6A117C1CC /* ShibaWalkLive.appex */ = {isa = PBXFileReference; explicitFileType = wrapper.app-extension; path = ShibaWalkLive.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		2F27A3C173B5401D8A376D82 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		D93AE34F05414BB0B17220EC = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = pl; path = pl.lproj/Localizable.strings; sourceTree = "<group>"; };
+		3F53AC5313D6420198CA27D0 = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/Localizable.strings; sourceTree = "<group>"; };
+		2D4ADB6C3BBA4BE497D4654A = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = pl; path = pl.lproj/InfoPlist.strings; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		D48C6C9579EC509703ABA7DC /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
 		};
-		0469C32E1221E9FC69D17AC6 /* FIT.swift */ = {
-			isa = PBXBuildFile;
-			fileRef = 6809CF776BAB6573F79658F4 /* FIT.swift */;
-		};
-		3151092EE5D6680347A8CC8A /* HeartRate.swift */ = {
-			isa = PBXBuildFile;
-			fileRef = F4F7D60A3B47DA47C5CC1D28 /* HeartRate.swift */;
-		};
-		DA8C9F6C1C5DC1370AD80BB5 /* Journal.swift */ = {
-			isa = PBXBuildFile;
-			fileRef = DD2BE5633D7074135861DE82 /* Journal.swift */;
-		};
-		0A1ACD5BC5708667ECD3E4E6 /* Strava.swift */ = {
-			isa = PBXBuildFile;
-			fileRef = 383391315BD7E01E752FE97F /* Strava.swift */;
-		};
-		10B5B6857BB0767D6EADAF52 /* WalkModel.swift */ = {
-			isa = PBXBuildFile;
-			fileRef = 6CF89457223BF71F2732BCBC /* WalkModel.swift */;
-		};
-		5ED639C3C97347F8B4F78902 /* ActivityDetail.swift */ = {
-			isa = PBXBuildFile;
-			fileRef = BE05579E3BA84B25A2D3FD86 /* ActivityDetail.swift */;
-		};
-		7B2B923D16F3A36A6ACC1423 /* Dashboard.swift */ = {
-			isa = PBXBuildFile;
-			fileRef = 431E97A2AC20C72DC81EB854 /* Dashboard.swift */;
-		};
-		6031BE795AACFD62D2AB8DDF /* SettingsView.swift */ = {
-			isa = PBXBuildFile;
-			fileRef = FD9EF512637853F229843C58 /* SettingsView.swift */;
-		};
-		89F60C46AE883B68E7ADF783 /* ShibaWalkApp.swift */ = {
-			isa = PBXBuildFile;
-			fileRef = 98F9E77B6125B145FD717197 /* ShibaWalkApp.swift */;
-		};
-		D0ADC22F3C046CC76298F620 /* Assets.xcassets */ = {
-			isa = PBXBuildFile;
-			fileRef = 05529D7BAF9BE1F1AD75AA78 /* Assets.xcassets */;
-		};
-		FFA8A303701E91D0C72E8AEF /* Activity.swift */ = {
-			isa = PBXFileReference;
-			name = "Activity.swift";
-			path = "Core/Activity.swift";
-			sourceTree = "<group>";
-			lastKnownFileType = sourcecode.swift;
-		};
-		6809CF776BAB6573F79658F4 /* FIT.swift */ = {
-			isa = PBXFileReference;
-			name = "FIT.swift";
-			path = "Core/FIT.swift";
-			sourceTree = "<group>";
-			lastKnownFileType = sourcecode.swift;
-		};
-		F4F7D60A3B47DA47C5CC1D28 /* HeartRate.swift */ = {
-			isa = PBXFileReference;
-			name = "HeartRate.swift";
-			path = "Services/HeartRate.swift";
-			sourceTree = "<group>";
-			lastKnownFileType = sourcecode.swift;
-		};
-		DD2BE5633D7074135861DE82 /* Journal.swift */ = {
-			isa = PBXFileReference;
-			name = "Journal.swift";
-			path = "Services/Journal.swift";
-			sourceTree = "<group>";
-			lastKnownFileType = sourcecode.swift;
-		};
-		383391315BD7E01E752FE97F /* Strava.swift */ = {
-			isa = PBXFileReference;
-			name = "Strava.swift";
-			path = "Services/Strava.swift";
-			sourceTree = "<group>";
-			lastKnownFileType = sourcecode.swift;
-		};
-		6CF89457223BF71F2732BCBC /* WalkModel.swift */ = {
-			isa = PBXFileReference;
-			name = "WalkModel.swift";
-			path = "Services/WalkModel.swift";
-			sourceTree = "<group>";
-			lastKnownFileType = sourcecode.swift;
-		};
-		BE05579E3BA84B25A2D3FD86 /* ActivityDetail.swift */ = {
-			isa = PBXFileReference;
-			name = "ActivityDetail.swift";
-			path = "UI/ActivityDetail.swift";
-			sourceTree = "<group>";
-			lastKnownFileType = sourcecode.swift;
-		};
-		431E97A2AC20C72DC81EB854 /* Dashboard.swift */ = {
-			isa = PBXFileReference;
-			name = "Dashboard.swift";
-			path = "UI/Dashboard.swift";
-			sourceTree = "<group>";
-			lastKnownFileType = sourcecode.swift;
-		};
-		FD9EF512637853F229843C58 /* SettingsView.swift */ = {
-			isa = PBXFileReference;
-			name = "SettingsView.swift";
-			path = "UI/SettingsView.swift";
-			sourceTree = "<group>";
-			lastKnownFileType = sourcecode.swift;
-		};
-		98F9E77B6125B145FD717197 /* ShibaWalkApp.swift */ = {
-			isa = PBXFileReference;
-			name = "ShibaWalkApp.swift";
-			path = "UI/ShibaWalkApp.swift";
-			sourceTree = "<group>";
-			lastKnownFileType = sourcecode.swift;
-		};
-		05529D7BAF9BE1F1AD75AA78 /* Assets.xcassets */ = {
-			isa = PBXFileReference;
-			name = "Assets.xcassets";
-			path = "Assets.xcassets";
-			sourceTree = "<group>";
-			lastKnownFileType = folder.assetcatalog;
-		};
-		8873151C067A966D8A2B0623 /* Info.plist */ = {
-			isa = PBXFileReference;
-			name = "Info.plist";
-			path = "Info.plist";
-			sourceTree = "<group>";
-			lastKnownFileType = text.plist.xml;
-		};
-		58349AD7106D122C25D2AE4C /* HealthKit.entitlements */ = {
-			isa = PBXFileReference;
-			name = "HealthKit.entitlements";
-			path = "HealthKit.entitlements";
-			sourceTree = "<group>";
-			lastKnownFileType = text.plist.entitlements;
-		};
-		FC4DA302CFA48D17285EBD97 /* ShibaWalk.app */ = {
-			isa = PBXFileReference;
-			name = "ShibaWalk.app";
-			path = "ShibaWalk.app";
-			sourceTree = "BUILT_PRODUCTS_DIR";
-			explicitFileType = wrapper.application;
-		};
-		C7175F017F0C9FDFD87241DC /* Project */ = {
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		AE7805B56D1DCAFAA071416F /* Products */ = {
 			isa = PBXGroup;
-			children = (BE8F2988E9B2B8EE844038F9 /* ShibaWalk */, AE7805B56D1DCAFAA071416F /* Products */,);
+			children = (
+				FC4DA302CFA48D17285EBD97 /* ShibaWalk.app */,
+				3FBFF76AD2E442C6A117C1CC,
+			);
+			name = Products;
 			sourceTree = "<group>";
 		};
 		BE8F2988E9B2B8EE844038F9 /* ShibaWalk */ = {
 			isa = PBXGroup;
-			children = (FFA8A303701E91D0C72E8AEF /* Activity.swift */, 6809CF776BAB6573F79658F4 /* FIT.swift */, F4F7D60A3B47DA47C5CC1D28 /* HeartRate.swift */, DD2BE5633D7074135861DE82 /* Journal.swift */, 383391315BD7E01E752FE97F /* Strava.swift */, 6CF89457223BF71F2732BCBC /* WalkModel.swift */, BE05579E3BA84B25A2D3FD86 /* ActivityDetail.swift */, 431E97A2AC20C72DC81EB854 /* Dashboard.swift */, FD9EF512637853F229843C58 /* SettingsView.swift */, 98F9E77B6125B145FD717197 /* ShibaWalkApp.swift */, 05529D7BAF9BE1F1AD75AA78 /* Assets.xcassets */, 8873151C067A966D8A2B0623 /* Info.plist */, 58349AD7106D122C25D2AE4C /* HealthKit.entitlements */,);
+			children = (
+				FFA8A303701E91D0C72E8AEF /* Activity.swift */,
+				6809CF776BAB6573F79658F4 /* FIT.swift */,
+				676D11C9753643C387E2166C,
+				FC8ECC0E13A349C0985133AD,
+				049BDA52AE124C1E823C3B82,
+				6E6FB16C303F4FE9BFF4F6F1,
+				C82138508D9D49C7AC66DC2B,
+				F4F7D60A3B47DA47C5CC1D28 /* HeartRate.swift */,
+				DD2BE5633D7074135861DE82 /* Journal.swift */,
+				383391315BD7E01E752FE97F /* Strava.swift */,
+				6CF89457223BF71F2732BCBC /* WalkModel.swift */,
+				BE05579E3BA84B25A2D3FD86 /* ActivityDetail.swift */,
+				431E97A2AC20C72DC81EB854 /* Dashboard.swift */,
+				FD9EF512637853F229843C58 /* SettingsView.swift */,
+				98F9E77B6125B145FD717197 /* ShibaWalkApp.swift */,
+				05529D7BAF9BE1F1AD75AA78 /* Assets.xcassets */,
+				43A631B4209C4CCDA6CEB0D1 /* PrivacyInfo.xcprivacy */,
+				8873151C067A966D8A2B0623 /* Info.plist */,
+				58349AD7106D122C25D2AE4C /* HealthKit.entitlements */,
+			);
 			path = ShibaWalk;
 			sourceTree = "<group>";
 		};
-		AE7805B56D1DCAFAA071416F /* Products */ = {
+		C7175F017F0C9FDFD87241DC = {
 			isa = PBXGroup;
-			children = (FC4DA302CFA48D17285EBD97 /* ShibaWalk.app */,);
-			name = Products;
+			children = (
+				BE8F2988E9B2B8EE844038F9 /* ShibaWalk */,
+				D62D786CF53A4A27A56F19FF,
+				AE7805B56D1DCAFAA071416F /* Products */,
+			);
 			sourceTree = "<group>";
 		};
-		BFF8C0EEBFDBA765D961B7AA /* Sources */ = {
-			isa = PBXSourcesBuildPhase;
-			buildActionMask = 2147483647;
-			files = (C3A9AFDE2EF684614C7D6FD7 /* Activity.swift */, 0469C32E1221E9FC69D17AC6 /* FIT.swift */, 3151092EE5D6680347A8CC8A /* HeartRate.swift */, DA8C9F6C1C5DC1370AD80BB5 /* Journal.swift */, 0A1ACD5BC5708667ECD3E4E6 /* Strava.swift */, 10B5B6857BB0767D6EADAF52 /* WalkModel.swift */, 5ED639C3C97347F8B4F78902 /* ActivityDetail.swift */, 7B2B923D16F3A36A6ACC1423 /* Dashboard.swift */, 6031BE795AACFD62D2AB8DDF /* SettingsView.swift */, 89F60C46AE883B68E7ADF783 /* ShibaWalkApp.swift */,);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-		D48C6C9579EC509703ABA7DC /* Frameworks */ = {
-			isa = PBXFrameworksBuildPhase;
-			buildActionMask = 2147483647;
-			files = ();
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-		85EE40EDFB77C3A0B4B5E533 /* Resources */ = {
-			isa = PBXResourcesBuildPhase;
-			buildActionMask = 2147483647;
-			files = (D0ADC22F3C046CC76298F620 /* Assets.xcassets */,);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
+		D62D786CF53A4A27A56F19FF /* LiveActivity */ = {isa = PBXGroup; children = (90ECF85A34024F2A83809575, 2F27A3C173B5401D8A376D82,); path = LiveActivity; sourceTree = "<group>"; };
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
 		0C4BE6CE1533ABD9D935C6D9 /* ShibaWalk */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = 2B19CF30E716339BF190A070 /* Target */;
-			buildPhases = (BFF8C0EEBFDBA765D961B7AA /* Sources */, D48C6C9579EC509703ABA7DC /* Frameworks */, 85EE40EDFB77C3A0B4B5E533 /* Resources */,);
-			buildRules = ();
-			dependencies = ();
+			buildConfigurationList = 2B19CF30E716339BF190A070 /* Build configuration list for PBXNativeTarget "ShibaWalk" */;
+			buildPhases = (
+				BFF8C0EEBFDBA765D961B7AA /* Sources */,
+				D48C6C9579EC509703ABA7DC /* Frameworks */,
+				85EE40EDFB77C3A0B4B5E533 /* Resources */,
+				D8383B71D531498CBF58DB33,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				C9C4A2BBD88E4EB185577485,
+			);
 			name = ShibaWalk;
 			productName = ShibaWalk;
 			productReference = FC4DA302CFA48D17285EBD97 /* ShibaWalk.app */;
 			productType = "com.apple.product-type.application";
 		};
-		D48B90DFFC29315696903F24 /* Project */ = {
+		FF3FDBF3331440499E23A49C /* ShibaWalkLive */ = {
+            isa = PBXNativeTarget;
+            name = ShibaWalkLive;
+            productName = ShibaWalkLive;
+            productReference = 3FBFF76AD2E442C6A117C1CC;
+            productType = "com.apple.product-type.app-extension";
+            buildConfigurationList = DE391CC857FF46ACBAC463B1;
+            buildPhases = (FBBBBCC3895643DB95737631,);
+            buildRules = ();
+            dependencies = ();
+        };
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		D48B90DFFC29315696903F24 /* Project object */ = {
 			isa = PBXProject;
-			attributes = { BuildIndependentTargetsInParallel = 1; LastSwiftUpdateCheck = 1600; LastUpgradeCheck = 1600; };
-			buildConfigurationList = C66691D865E38466326C0FB2 /* Project */;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 1600;
+				LastUpgradeCheck = 2720;
+			};
+			buildConfigurationList = C66691D865E38466326C0FB2 /* Build configuration list for PBXProject "ShibaWalk" */;
 			compatibilityVersion = "Xcode 14.0";
-			developmentRegion = pl;
+			developmentRegion = en;
 			hasScannedForEncodings = 0;
-			knownRegions = (pl, Base, en,);
-			mainGroup = C7175F017F0C9FDFD87241DC /* Project */;
+			knownRegions = (
+				pl,
+				Base,
+				en,
+			);
+			mainGroup = C7175F017F0C9FDFD87241DC;
 			productRefGroup = AE7805B56D1DCAFAA071416F /* Products */;
 			projectDirPath = "";
 			projectRoot = "";
-			targets = (0C4BE6CE1533ABD9D935C6D9 /* ShibaWalk */,);
+			targets = (
+				0C4BE6CE1533ABD9D935C6D9 /* ShibaWalk */,
+				FF3FDBF3331440499E23A49C,
+			);
 		};
-		6F0A4CC74192D9E5C67D4404 /* Debug */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				CLANG_ENABLE_MODULES = YES;
-				CLANG_ENABLE_OBJC_ARC = YES;
-				DEBUG_INFORMATION_FORMAT = dwarf;
-				ENABLE_TESTABILITY = YES;
-				ENABLE_USER_SCRIPT_SANDBOXING = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				ONLY_ACTIVE_ARCH = YES;
-				SDKROOT = iphoneos;
-				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
-				SWIFT_VERSION = 5.0;
-			};
-			name = "Debug";
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		85EE40EDFB77C3A0B4B5E533 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				D0ADC22F3C046CC76298F620 /* Assets.xcassets in Resources */,
+				C9392E19FD5C4E73924E3920 /* PrivacyInfo.xcprivacy in Resources */,
+				83754E96BCB947518F8B9424,
+				E9B7955312A24C788E8237BA,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
 		};
-		74B070DE551FC1B989B3620B /* Debug */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
-				CODE_SIGN_ENTITLEMENTS = ShibaWalk/HealthKit.entitlements;
-				CODE_SIGN_STYLE = Automatic;
-				GENERATE_INFOPLIST_FILE = NO;
-				INFOPLIST_FILE = ShibaWalk/Info.plist;
-				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
-				PRODUCT_BUNDLE_IDENTIFIER = pl.shibawalk.personal;
-				PRODUCT_NAME = "$(TARGET_NAME)";
-				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
-				SUPPORTS_MACCATALYST = NO;
-				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
-				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) DEBUG HEALTHKIT_ENABLED";
-				SWIFT_EMIT_LOC_STRINGS = YES;
-				TARGETED_DEVICE_FAMILY = 1;
-			};
-			name = "Debug";
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		BFF8C0EEBFDBA765D961B7AA /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				C3A9AFDE2EF684614C7D6FD7 /* Activity.swift in Sources */,
+				0469C32E1221E9FC69D17AC6 /* FIT.swift in Sources */,
+				3151092EE5D6680347A8CC8A /* HeartRate.swift in Sources */,
+				DA8C9F6C1C5DC1370AD80BB5 /* Journal.swift in Sources */,
+				0A1ACD5BC5708667ECD3E4E6 /* Strava.swift in Sources */,
+				10B5B6857BB0767D6EADAF52 /* WalkModel.swift in Sources */,
+				5ED639C3C97347F8B4F78902 /* ActivityDetail.swift in Sources */,
+				7B2B923D16F3A36A6ACC1423 /* Dashboard.swift in Sources */,
+				6031BE795AACFD62D2AB8DDF /* SettingsView.swift in Sources */,
+				89F60C46AE883B68E7ADF783 /* ShibaWalkApp.swift in Sources */,
+				9B40442D51BF469D9E0E4B92,
+				FD376C8DD1B845D287FB4D26,
+				E0CB534C527B45778C6C2400,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
 		};
+		FBBBBCC3895643DB95737631 /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (033AB68AACED4F0B839B7E2A, 5E5A6EA9B0DA4AE4B9E99774,); runOnlyForDeploymentPostprocessing = 0; };
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		C9C4A2BBD88E4EB185577485 = {isa = PBXTargetDependency; target = FF3FDBF3331440499E23A49C; targetProxy = 4E56BBDC09164B56A58C74BD; };
+/* End PBXTargetDependency section */
+
+/* Begin PBXVariantGroup section */
+		6E6FB16C303F4FE9BFF4F6F1 /* Localizable.strings */ = {isa = PBXVariantGroup; children = (D93AE34F05414BB0B17220EC, 3F53AC5313D6420198CA27D0, ); name = Localizable.strings; sourceTree = "<group>"; };
+		C82138508D9D49C7AC66DC2B /* InfoPlist.strings */ = {isa = PBXVariantGroup; children = (2D4ADB6C3BBA4BE497D4654A, ); name = InfoPlist.strings; sourceTree = "<group>"; };
+/* End PBXVariantGroup section */
+
+/* Begin XCBuildConfiguration section */
 		06C66BBD3BF4828F0C034C49 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				CLANG_ANALYZER_LOCALIZABILITY_NONLOCALIZED = YES;
 				CLANG_ENABLE_MODULES = YES;
 				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				DEVELOPMENT_TEAM = 9T3UWV5B65;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				SDKROOT = iphoneos;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_COMPILATION_MODE = wholemodule;
 				SWIFT_OPTIMIZATION_LEVEL = "-O";
 				SWIFT_VERSION = 5.0;
 			};
-			name = "Release";
+			name = Release;
 		};
 		18060663145E8D22D462F785 /* Release */ = {
 			isa = XCBuildConfiguration;
@@ -264,7 +283,10 @@
 				CODE_SIGN_STYLE = Automatic;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = ShibaWalk/Info.plist;
-				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
 				PRODUCT_BUNDLE_IDENTIFIER = pl.shibawalk.personal;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
@@ -274,23 +296,7 @@
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				TARGETED_DEVICE_FAMILY = 1;
 			};
-			name = "Release";
-		};
-		9DE68F65A4D56EC19103EAB9 /* Debug bez HealthKit */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				CLANG_ENABLE_MODULES = YES;
-				CLANG_ENABLE_OBJC_ARC = YES;
-				DEBUG_INFORMATION_FORMAT = dwarf;
-				ENABLE_TESTABILITY = YES;
-				ENABLE_USER_SCRIPT_SANDBOXING = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				ONLY_ACTIVE_ARCH = YES;
-				SDKROOT = iphoneos;
-				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
-				SWIFT_VERSION = 5.0;
-			};
-			name = "Debug bez HealthKit";
+			name = Release;
 		};
 		5A907382ABE99182CB0A8D10 /* Debug bez HealthKit */ = {
 			isa = XCBuildConfiguration;
@@ -299,7 +305,10 @@
 				CODE_SIGN_STYLE = Automatic;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = ShibaWalk/Info.plist;
-				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
 				PRODUCT_BUNDLE_IDENTIFIER = pl.shibawalk.personal;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
@@ -311,15 +320,113 @@
 			};
 			name = "Debug bez HealthKit";
 		};
+		6F0A4CC74192D9E5C67D4404 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ANALYZER_LOCALIZABILITY_NONLOCALIZED = YES;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				DEVELOPMENT_TEAM = 9T3UWV5B65;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = iphoneos;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		74B070DE551FC1B989B3620B /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = ShibaWalk/HealthKit.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = ShibaWalk/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = pl.shibawalk.personal;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) DEBUG HEALTHKIT_ENABLED";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
 		9409F5FBACA07CC46A1F7F04 /* Release bez HealthKit */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				CLANG_ANALYZER_LOCALIZABILITY_NONLOCALIZED = YES;
 				CLANG_ENABLE_MODULES = YES;
 				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				DEVELOPMENT_TEAM = 9T3UWV5B65;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				SDKROOT = iphoneos;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_COMPILATION_MODE = wholemodule;
 				SWIFT_OPTIMIZATION_LEVEL = "-O";
 				SWIFT_VERSION = 5.0;
 			};
@@ -332,7 +439,10 @@
 				CODE_SIGN_STYLE = Automatic;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = ShibaWalk/Info.plist;
-				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
 				PRODUCT_BUNDLE_IDENTIFIER = pl.shibawalk.personal;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
@@ -344,18 +454,154 @@
 			};
 			name = "Release bez HealthKit";
 		};
-		C66691D865E38466326C0FB2 /* Project */ = {
+		9DE68F65A4D56EC19103EAB9 /* Debug bez HealthKit */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ANALYZER_LOCALIZABILITY_NONLOCALIZED = YES;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				DEVELOPMENT_TEAM = 9T3UWV5B65;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = iphoneos;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = "Debug bez HealthKit";
+		};
+		4319D1448A104003959CF271 = {
+            isa = XCBuildConfiguration;
+            name = "Debug";
+            buildSettings = {
+                APPLICATION_EXTENSION_API_ONLY = YES;
+                CODE_SIGN_STYLE = Automatic;
+                CURRENT_PROJECT_VERSION = 5;
+                GENERATE_INFOPLIST_FILE = YES;
+                INFOPLIST_FILE = LiveActivity/Info.plist;
+                IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+                LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
+                MARKETING_VERSION = 1.3;
+                PRODUCT_BUNDLE_IDENTIFIER = pl.shibawalk.personal.LiveActivity;
+                PRODUCT_NAME = "$(TARGET_NAME)";
+                SKIP_INSTALL = YES;
+                SWIFT_VERSION = 5.0;
+                TARGETED_DEVICE_FAMILY = 1;
+            };
+        };
+		7F6074ABF68A44C0B13341AE = {
+            isa = XCBuildConfiguration;
+            name = "Release";
+            buildSettings = {
+                APPLICATION_EXTENSION_API_ONLY = YES;
+                CODE_SIGN_STYLE = Automatic;
+                CURRENT_PROJECT_VERSION = 5;
+                GENERATE_INFOPLIST_FILE = YES;
+                INFOPLIST_FILE = LiveActivity/Info.plist;
+                IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+                LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
+                MARKETING_VERSION = 1.3;
+                PRODUCT_BUNDLE_IDENTIFIER = pl.shibawalk.personal.LiveActivity;
+                PRODUCT_NAME = "$(TARGET_NAME)";
+                SKIP_INSTALL = YES;
+                SWIFT_VERSION = 5.0;
+                TARGETED_DEVICE_FAMILY = 1;
+            };
+        };
+		46C51496C2CD4678ADD48209 = {
+            isa = XCBuildConfiguration;
+            name = "Debug bez HealthKit";
+            buildSettings = {
+                APPLICATION_EXTENSION_API_ONLY = YES;
+                CODE_SIGN_STYLE = Automatic;
+                CURRENT_PROJECT_VERSION = 5;
+                GENERATE_INFOPLIST_FILE = YES;
+                INFOPLIST_FILE = LiveActivity/Info.plist;
+                IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+                LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
+                MARKETING_VERSION = 1.3;
+                PRODUCT_BUNDLE_IDENTIFIER = pl.shibawalk.personal.LiveActivity;
+                PRODUCT_NAME = "$(TARGET_NAME)";
+                SKIP_INSTALL = YES;
+                SWIFT_VERSION = 5.0;
+                TARGETED_DEVICE_FAMILY = 1;
+            };
+        };
+		B20EA65A845748919E8496C9 = {
+            isa = XCBuildConfiguration;
+            name = "Release bez HealthKit";
+            buildSettings = {
+                APPLICATION_EXTENSION_API_ONLY = YES;
+                CODE_SIGN_STYLE = Automatic;
+                CURRENT_PROJECT_VERSION = 5;
+                GENERATE_INFOPLIST_FILE = YES;
+                INFOPLIST_FILE = LiveActivity/Info.plist;
+                IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+                LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
+                MARKETING_VERSION = 1.3;
+                PRODUCT_BUNDLE_IDENTIFIER = pl.shibawalk.personal.LiveActivity;
+                PRODUCT_NAME = "$(TARGET_NAME)";
+                SKIP_INSTALL = YES;
+                SWIFT_VERSION = 5.0;
+                TARGETED_DEVICE_FAMILY = 1;
+            };
+        };
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		2B19CF30E716339BF190A070 /* Build configuration list for PBXNativeTarget "ShibaWalk" */ = {
 			isa = XCConfigurationList;
-			buildConfigurations = (6F0A4CC74192D9E5C67D4404 /* Debug */, 06C66BBD3BF4828F0C034C49 /* Release */, 9DE68F65A4D56EC19103EAB9 /* Debug bez HealthKit */, 9409F5FBACA07CC46A1F7F04 /* Release bez HealthKit */,);
+			buildConfigurations = (
+				74B070DE551FC1B989B3620B /* Debug */,
+				18060663145E8D22D462F785 /* Release */,
+				5A907382ABE99182CB0A8D10 /* Debug bez HealthKit */,
+				96881B7BA52A3B7F949403FA /* Release bez HealthKit */,
+			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		2B19CF30E716339BF190A070 /* Target */ = {
+		C66691D865E38466326C0FB2 /* Build configuration list for PBXProject "ShibaWalk" */ = {
 			isa = XCConfigurationList;
-			buildConfigurations = (74B070DE551FC1B989B3620B /* Debug */, 18060663145E8D22D462F785 /* Release */, 5A907382ABE99182CB0A8D10 /* Debug bez HealthKit */, 96881B7BA52A3B7F949403FA /* Release bez HealthKit */,);
+			buildConfigurations = (
+				6F0A4CC74192D9E5C67D4404 /* Debug */,
+				06C66BBD3BF4828F0C034C49 /* Release */,
+				9DE68F65A4D56EC19103EAB9 /* Debug bez HealthKit */,
+				9409F5FBACA07CC46A1F7F04 /* Release bez HealthKit */,
+			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
+		DE391CC857FF46ACBAC463B1 = {isa = XCConfigurationList; buildConfigurations = (4319D1448A104003959CF271, 7F6074ABF68A44C0B13341AE, 46C51496C2CD4678ADD48209, B20EA65A845748919E8496C9,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+/* End XCConfigurationList section */
 	};
-	rootObject = D48B90DFFC29315696903F24 /* Project */;
+	rootObject = D48B90DFFC29315696903F24 /* Project object */;
 }

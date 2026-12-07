@@ -4,6 +4,8 @@ struct Journal {
     private let directory: URL
     private var draftURL: URL { directory.appendingPathComponent("recording.json") }
 
+    private var logURL: URL { directory.appendingPathComponent("events.json") }
+
     init(directory: URL? = nil) {
         self.directory = directory ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("ShibaWalk")
@@ -27,6 +29,15 @@ struct Journal {
 
     func save(_ walk: Walk) throws {
         try write(walk, to: walkURL(walk.id))
+    }
+
+    func events() throws -> [ActivityLogEntry] {
+        guard FileManager.default.fileExists(atPath: logURL.path) else { return [] }
+        return try read([ActivityLogEntry].self, from: logURL)
+    }
+
+    func saveEvents(_ entries: [ActivityLogEntry]) throws {
+        try write(Array(entries.prefix(100)), to: logURL)
     }
 
     func removeDraft() throws {

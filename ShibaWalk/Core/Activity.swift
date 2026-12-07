@@ -4,8 +4,9 @@ enum ActivityKind: String, Codable, CaseIterable, Identifiable {
     case walk, hike
 
     var id: Self { self }
-    var title: String { self == .walk ? "Spacer" : "Wędrówka" }
+    var title: String { self == .walk ? AppLanguage.text("Spacer") : AppLanguage.text("Wędrówka") }
     var icon: String { self == .walk ? "figure.walk" : "figure.hiking" }
+    var defaultStravaTitle: String { self == .walk ? AppLanguage.text("Spacer z psem") : AppLanguage.text("Wędrówka") }
     var fitSport: UInt8 { self == .walk ? 11 : 17 }
 }
 
@@ -23,6 +24,30 @@ struct Coordinate: Codable, Equatable {
     }
 }
 
+struct StartZone: Codable, Equatable, Identifiable {
+    var id = UUID()
+    var name: String
+    var center: Coordinate
+    var radius: Int
+
+    func contains(_ coordinate: Coordinate, accuracy: Double) -> Bool {
+        accuracy.isFinite && accuracy >= 0
+            && center.distance(to: coordinate) + accuracy <= Double(radius)
+    }
+}
+
+struct ActivityLogEntry: Codable, Identifiable {
+    let id: UUID
+    let date: Date
+    let event: String
+
+    init(_ event: String) {
+        id = UUID()
+        date = Date()
+        self.event = event
+    }
+}
+
 struct DetectionSettings: Codable, Equatable {
     var autoStart = false
     var startMinutes = 2
@@ -35,6 +60,23 @@ struct DetectionSettings: Codable, Equatable {
     var homeRadius = 100
     var finishAtHome = true
     var includeHeartRate = false
+    var startZones: [StartZone]?
+    var walkStravaTitle: String?
+    var hikeStravaTitle: String?
+
+    func stravaTitle(for kind: ActivityKind) -> String {
+        let custom = (kind == .walk ? walkStravaTitle : hikeStravaTitle)?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return custom.isEmpty ? kind.defaultStravaTitle : custom
+    }
+
+    var needsStartLocation: Bool { home != nil || !(startZones ?? []).isEmpty }
+
+    func permitsAutoStart(at coordinate: Coordinate, accuracy: Double) -> Bool {
+        if home != nil, homePosition(at: coordinate, accuracy: accuracy) != .outside { return false }
+        let zones = startZones ?? []
+        return zones.isEmpty || zones.contains { $0.contains(coordinate, accuracy: accuracy) }
+    }
 
     var startWindow: TimeInterval { Double(startMinutes * 60) }
     var stopWindow: TimeInterval { Double(stopMinutes * 60) }
@@ -89,6 +131,36 @@ struct HeartSample: Codable, Equatable {
     let bpm: Int
 }
 
+struct RecordingPause: Codable {
+    let started: Date
+    var ended: Date?
+}
+
+private func recordingIntervals(from start: Date, until end: Date, pauses: [RecordingPause]) -> [DateInterval] {
+    guard start < end else { return [] }
+    var cursor = start
+    var intervals: [DateInterval] = []
+    for pause in pauses where pause.started < end {
+        let next = max(start, pause.started)
+        if cursor < next { intervals.append(DateInterval(start: cursor, end: next)) }
+        cursor = max(cursor, min(end, pause.ended ?? end))
+    }
+    if cursor < end { intervals.append(DateInterval(start: cursor, end: end)) }
+    return intervals
+}
+
+private func splitRoute(_ points: [RoutePoint], pauses: [RecordingPause]) -> [[RoutePoint]] {
+    var remaining = points[...]
+    var segments: [[RoutePoint]] = []
+    for pause in pauses {
+        let segment = remaining.prefix { $0.date < pause.started }
+        if !segment.isEmpty { segments.append(Array(segment)) }
+        remaining = remaining.dropFirst(segment.count)
+    }
+    if !remaining.isEmpty { segments.append(Array(remaining)) }
+    return segments
+}
+
 struct Recording: Codable {
     let id: UUID
     let kind: ActivityKind
@@ -96,6 +168,8 @@ struct Recording: Codable {
     let automatic: Bool
     var points: [RoutePoint] = []
     var outsideHome = false
+    var pauses: [RecordingPause]?
+    var pendingWiFiFinish: Bool?
 
     init(id: UUID = UUID(), kind: ActivityKind, started: Date = Date(), automatic: Bool) {
         self.id = id
@@ -106,10 +180,49 @@ struct Recording: Codable {
 
     var distance: Double { points.last?.distance ?? 0 }
 
+    var isPaused: Bool { pauses?.last.map { $0.ended == nil } ?? false }
+    var runningSince: Date { pauses?.last?.ended ?? started }
+    var routeSegments: [[RoutePoint]] { splitRoute(points, pauses: pauses ?? []) }
+
+    func activeIntervals(until date: Date) -> [DateInterval] {
+        recordingIntervals(from: started, until: date, pauses: pauses ?? [])
+    }
+
+    func elapsed(at date: Date) -> TimeInterval {
+        activeIntervals(until: date).reduce(0) { $0 + $1.duration }
+    }
+
+    func automaticFinishFloor(at date: Date) -> Date? {
+        if automatic { return started }
+        var remaining: TimeInterval = 10 * 60
+        for interval in activeIntervals(until: date) {
+            if interval.duration >= remaining { return interval.start.addingTimeInterval(remaining) }
+            remaining -= interval.duration
+        }
+        return nil
+    }
+
+    mutating func pause(at date: Date) {
+        guard !isPaused else { return }
+        pauses = (pauses ?? []) + [RecordingPause(started: date)]
+    }
+
+    mutating func resume(at date: Date) {
+        guard var pauses, let last = pauses.indices.last, pauses[last].ended == nil else { return }
+        pauses[last].ended = max(date, pauses[last].started)
+        self.pauses = pauses
+    }
+
     mutating func add(_ point: RoutePoint) {
-        guard point.date >= started, (0...40).contains(point.accuracy) else { return }
+        guard !isPaused, point.date >= runningSince, (0...40).contains(point.accuracy) else { return }
         guard let last = points.last else {
             points.append(point)
+            return
+        }
+        if last.date < runningSince {
+            var next = point
+            next.distance = last.distance
+            points.append(next)
             return
         }
         let seconds = point.date.timeIntervalSince(last.date)
@@ -131,10 +244,11 @@ struct Recording: Codable {
         return outsideHome && distance + point.accuracy <= radius
     }
 
-    func finish(at date: Date, minimumUploadMinutes: Int) -> Walk {
+    func finish(at date: Date, minimumUploadMinutes: Int, stravaTitle: String? = nil) -> Walk {
         let end = max(started, date)
         return Walk(id: id, kind: kind, started: started, ended: end,
-                    points: points.filter { $0.date <= end }, uploadMinimumMinutes: minimumUploadMinutes)
+                    points: points.filter { $0.date <= end }, uploadMinimumMinutes: minimumUploadMinutes,
+                    pauses: pauses, stravaTitle: stravaTitle)
     }
 }
 
@@ -151,6 +265,8 @@ struct Walk: Codable, Identifiable {
     let ended: Date
     let points: [RoutePoint]
     let uploadMinimumMinutes: Int?
+    var pauses: [RecordingPause]?
+    var stravaTitle: String?
     var syncStatus: SyncStatus = .pending
     var uploadID: String?
     var stravaID: Int64?
@@ -158,7 +274,9 @@ struct Walk: Codable, Identifiable {
     var syncMessage: String?
     var retryOnConnection: Bool = false
 
-    var elapsed: TimeInterval { ended.timeIntervalSince(started) }
+    var intervals: [DateInterval] { recordingIntervals(from: started, until: ended, pauses: pauses ?? []) }
+    var elapsed: TimeInterval { intervals.reduce(0) { $0 + $1.duration } }
+    var routeSegments: [[RoutePoint]] { splitRoute(points, pauses: pauses ?? []) }
     var distance: Double { points.last?.distance ?? 0 }
     var minimumUploadMinutes: Int { uploadMinimumMinutes ?? Self.defaultMinimumUploadMinutes }
     var meetsUploadMinimum: Bool { elapsed >= Double(minimumUploadMinutes) * 60 }

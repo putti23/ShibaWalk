@@ -6,6 +6,7 @@ enum FIT {
         let start = timestamp(walk.started)
         let end = timestamp(walk.ended)
         let duration = scaled(walk.elapsed, by: 1_000)
+        let elapsed = scaled(walk.ended.timeIntervalSince(walk.started), by: 1_000)
         let distance = scaled(walk.distance, by: 100)
 
         let manufacturer: UInt32 = 255 // FIT's development manufacturer ID.
@@ -21,7 +22,18 @@ enum FIT {
         builder.add(6, values: [start, 0, manufacturer, product])
 
         builder.define(1, message: 21, fields: [Field(253, .uint32), Field(0, .enum), Field(1, .enum)])
-        builder.add(1, values: [start, 0, 0]) // Timer start.
+        let intervals = walk.intervals
+        var events: [(time: UInt32, type: UInt32)] = []
+        for (index, interval) in intervals.enumerated() {
+            let stop: UInt32 = index == intervals.count - 1 ? 4 : 1
+            events.append((time: timestamp(interval.start), type: 0))
+            events.append((time: timestamp(interval.end), type: stop))
+        }
+        if events.isEmpty {
+            events = [(time: start, type: UInt32(0)), (time: end, type: UInt32(4))]
+        }
+        var pendingEvents = events[...]
+
 
         let records = trackRecords(walk, heart: heart)
         builder.define(2, message: 20, fields: [
@@ -29,6 +41,10 @@ enum FIT {
             Field(3, .uint8), Field(5, .uint32)
         ])
         for time in records.keys.sorted() {
+            while let event = pendingEvents.first, event.time <= time {
+                builder.add(1, values: [event.time, 0, event.type])
+                pendingEvents.removeFirst()
+            }
             guard let record = records[time] else { continue }
             builder.add(2, values: [
                 time,
@@ -40,13 +56,13 @@ enum FIT {
             ])
         }
 
-        builder.add(1, values: [end, 0, 4]) // Timer stop all.
+        for event in pendingEvents { builder.add(1, values: [event.time, 0, event.type]) }
 
         builder.define(3, message: 19, fields: [
             Field(254, .uint16), Field(253, .uint32), Field(0, .enum), Field(1, .enum),
             Field(2, .uint32), Field(7, .uint32), Field(8, .uint32), Field(9, .uint32)
         ])
-        builder.add(3, values: [0, end, 9, 1, start, duration, duration, distance])
+        builder.add(3, values: [0, end, 9, 1, start, elapsed, duration, distance])
 
         builder.define(4, message: 18, fields: [
             Field(253, .uint32), Field(0, .enum), Field(1, .enum), Field(2, .uint32),
@@ -54,7 +70,7 @@ enum FIT {
             Field(25, .uint16), Field(26, .uint16)
         ])
         builder.add(4, values: [
-            end, 8, 1, start, UInt32(walk.kind.fitSport), 0, duration, duration, distance, 0, 1
+            end, 8, 1, start, UInt32(walk.kind.fitSport), 0, elapsed, duration, distance, 0, 1
         ])
 
         builder.define(5, message: 34, fields: [
@@ -75,13 +91,14 @@ enum FIT {
         var records: [UInt32: TrackRecord] = [
             timestamp(walk.started): TrackRecord(distance: 0)
         ]
-        records[timestamp(walk.ended)] = TrackRecord(distance: walk.distance)
+        let intervals = walk.intervals
+        records[timestamp(intervals.last?.end ?? walk.ended)] = TrackRecord(distance: walk.distance)
         for point in walk.points {
             let time = timestamp(point.date)
             records[time, default: TrackRecord()].point = point
             records[time, default: TrackRecord()].distance = point.distance
         }
-        for sample in heart where (walk.started...walk.ended).contains(sample.date)
+        for sample in heart where intervals.contains(where: { $0.contains(sample.date) })
             && (1...254).contains(sample.bpm) {
             records[timestamp(sample.date), default: TrackRecord()].heart = sample.bpm
         }

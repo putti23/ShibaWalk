@@ -1,0 +1,4 @@
+"NSHealthShareUsageDescription" = "Shiba Walk odczytuje dostępne tętno z czasu spaceru, aby na Twoją prośbę dołączyć je do aktywności w Strava.";
+"NSLocationAlwaysAndWhenInUseUsageDescription" = "Lokalizacja w tle pozwala zapisywać trasę przy zablokowanym ekranie i wykrywać wejście do strefy domu lub wyjście z niej.";
+"NSLocationWhenInUseUsageDescription" = "Shiba Walk używa dokładnej lokalizacji, aby zapisywać trasę spaceru oraz ustawić dom i obszary autostartu.";
+"NSMotionUsageDescription" = "Liczba kroków pomaga automatycznie rozpoznawać początek i koniec spaceru.";

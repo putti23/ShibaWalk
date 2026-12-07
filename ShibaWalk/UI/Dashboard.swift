@@ -5,6 +5,7 @@ import SwiftUI
 struct Dashboard: View {
     @ObservedObject var model: WalkModel
     @State private var showsSettings = false
+    @State private var showsLiveMap = false
     @State private var selectedWalk: Walk?
     @State private var recordingToDiscard: UUID?
 
@@ -23,6 +24,7 @@ struct Dashboard: View {
                 if let recording = model.current { activePanel(recording) }
                 else { startPanel }
                 automationCard
+                statistics
                 history
             }
             .padding(.horizontal, 22)
@@ -34,13 +36,14 @@ struct Dashboard: View {
         .background(TrailColor.canvas.ignoresSafeArea())
         .foregroundStyle(TrailColor.ink)
         .sheet(isPresented: $showsSettings) { SettingsView(model: model) }
+        .fullScreenCover(isPresented: $showsLiveMap) { LiveWalkView(model: model) }
         .sheet(item: $selectedWalk) { walk in ActivityDetail(model: model, walkID: walk.id) }
-        .confirmationDialog("Odrzucić nagranie?", isPresented: discardPresented, titleVisibility: .visible,
+        .confirmationDialog(AppLanguage.text("Odrzucić nagranie?"), isPresented: discardPresented, titleVisibility: .visible,
                             presenting: recordingToDiscard) { id in
-            Button("Odrzuć nagranie", role: .destructive) { model.discardRecording(id) }
-            Button("Kontynuuj nagrywanie", role: .cancel) {}
+            Button(AppLanguage.text("Odrzuć nagranie"), role: .destructive) { model.discardRecording(id) }
+            Button(AppLanguage.text("Kontynuuj nagrywanie"), role: .cancel) {}
         } message: { _ in
-            Text("Bieżąca trasa zostanie skasowana.")
+            Text(AppLanguage.text("Bieżąca trasa zostanie skasowana."))
         }
         .onChange(of: model.current?.id) { _, id in
             if recordingToDiscard != id { recordingToDiscard = nil }
@@ -75,7 +78,7 @@ struct Dashboard: View {
                     .overlay { Circle().strokeBorder(TrailColor.border) }
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Ustawienia")
+            .accessibilityLabel(AppLanguage.text("Ustawienia"))
         }
     }
 
@@ -88,7 +91,7 @@ struct Dashboard: View {
                 Label("Start", systemImage: "play.fill")
             }
             .buttonStyle(TrailButton())
-            .accessibilityHint("Rozpoczyna nagrywanie GPS.")
+            .accessibilityHint(AppLanguage.text("Rozpoczyna nagrywanie GPS."))
 
             HStack(spacing: 8) {
                 ForEach(ActivityKind.allCases) { kind in
@@ -134,7 +137,7 @@ struct Dashboard: View {
                     .font(.title3)
                     .foregroundStyle(TrailColor.peach)
                     .accessibilityHidden(true)
-                Text(model.settings.defaultKind == .walk ? "Czas na\nspacer." : "Czas na\nwędrówkę.")
+                Text(model.settings.defaultKind == .walk ? AppLanguage.text("Czas na\nspacer.") : AppLanguage.text("Czas na\nwędrówkę."))
                     .font(.system(.largeTitle, design: .serif, weight: .semibold))
                     .tracking(-1.1)
                     .foregroundStyle(.white)
@@ -156,8 +159,9 @@ struct Dashboard: View {
         VStack(alignment: .leading, spacing: 15) {
             HStack {
                 VStack(alignment: .leading, spacing: 5) {
-                    Label(recording.automatic ? "Nagrywanie automatyczne" : "Trwa nagrywanie",
-                          systemImage: "record.circle")
+                    Label(recording.isPaused ? AppLanguage.text("Wstrzymano nagranie")
+                          : recording.automatic ? AppLanguage.text("Nagrywanie automatyczne") : AppLanguage.text("Trwa nagrywanie"),
+                          systemImage: recording.isPaused ? "pause.circle" : "record.circle")
                         .font(.system(.footnote, design: .rounded, weight: .bold))
                         .foregroundStyle(TrailColor.peach)
                     Text(recording.kind.title)
@@ -173,39 +177,55 @@ struct Dashboard: View {
             }
             HStack(spacing: 12) {
                 TimelineView(.periodic(from: recording.started, by: 1)) { context in
-                    metric(TrailFormat.clock(context.date.timeIntervalSince(recording.started)),
-                           label: "Czas", icon: "clock")
+                    metric(TrailFormat.clock(recording.elapsed(at: context.date)),
+                           label: AppLanguage.text("Czas"), icon: "clock")
                 }
-                metric(TrailFormat.kilometers(recording.distance) + " km", label: "Dystans", icon: "location")
+                metric(TrailFormat.kilometers(recording.distance) + " km", label: AppLanguage.text("Dystans"), icon: "location")
             }
-            if recording.points.count >= 2 {
-                let coordinates = recording.points.map {
-                    CLLocationCoordinate2D(latitude: $0.coordinate.latitude, longitude: $0.coordinate.longitude)
+            Button {
+                showsLiveMap = true
+            } label: {
+                ZStack(alignment: .topTrailing) {
+                    if recording.points.isEmpty {
+                        Label(AppLanguage.text("Oczekiwanie na sygnał GPS"), systemImage: "location.circle")
+                            .font(.footnote)
+                            .foregroundStyle(.white.opacity(0.85))
+                            .frame(maxWidth: .infinity, minHeight: 55)
+                    } else {
+                        LiveRouteMap(segments: recording.routeSegments, interaction: [])
+                            .frame(height: 155)
+                            .clipShape(RoundedRectangle(cornerRadius: 14))
+                            .allowsHitTesting(false)
+                    }
+                    Image(systemName: "arrow.up.left.and.arrow.down.right")
+                        .padding(9)
+                        .foregroundStyle(TrailColor.ink)
+                        .background(TrailColor.paper, in: Circle())
+                        .padding(7)
                 }
-                Map(interactionModes: []) {
-                    MapPolyline(coordinates: coordinates).stroke(TrailColor.pine, lineWidth: 4)
-                }
-                .mapStyle(.standard(pointsOfInterest: .excludingAll))
-                .frame(height: 155)
-                .clipShape(RoundedRectangle(cornerRadius: 14))
-                .accessibilityLabel("Mapa nagranego odcinka")
-            } else {
-                Label(recording.points.isEmpty ? "Oczekiwanie na sygnał GPS" : "Oczekiwanie na kolejne punkty GPS",
-                      systemImage: "location.circle")
-                    .font(.footnote)
-                    .foregroundStyle(.white.opacity(0.78))
+                .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
+            .accessibilityLabel(AppLanguage.text("Otwórz mapę nagrania na pełnym ekranie"))
+            Button {
+                model.togglePause(recording.id)
+            } label: {
+                Label(recording.isPaused ? AppLanguage.text("Wznów") : AppLanguage.text("Wstrzymaj"), systemImage: recording.isPaused ? "play" : "pause")
+                    .fontWeight(.semibold)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+            }
+            .buttonStyle(.plain)
             Button {
                 model.finish()
             } label: {
-                Label("Zakończ", systemImage: "stop.fill")
+                Label(AppLanguage.text("Zakończ"), systemImage: "stop.fill")
             }
             .buttonStyle(TrailButton(background: TrailColor.peach, foreground: TrailColor.ink))
 
             Button(role: .destructive) {
                 recordingToDiscard = recording.id
             } label: {
-                Label("Odrzuć nagranie", systemImage: "trash")
+                Label(AppLanguage.text("Odrzuć nagranie"), systemImage: "trash")
                     .font(.system(.subheadline, design: .rounded, weight: .semibold))
                     .frame(maxWidth: .infinity, minHeight: 44)
                     .foregroundStyle(TrailColor.peach)
@@ -260,9 +280,67 @@ struct Dashboard: View {
         .buttonStyle(.plain)
     }
 
+    private var statistics: some View {
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: Date())
+        let days = (0...6).reversed().compactMap { calendar.date(byAdding: .day, value: -$0, to: today) }
+        let recent = model.walks.filter { $0.started >= (days.first ?? today) }
+        let distances = days.map { day in
+            recent.filter { calendar.isDate($0.started, inSameDayAs: day) }.reduce(0.0) { $0 + $1.distance }
+        }
+        let maximum = max(distances.max() ?? 0, 1)
+        return VStack(alignment: .leading, spacing: 11) {
+            Text(AppLanguage.text("Statystyki"))
+                .font(.system(.title2, design: .serif, weight: .semibold))
+                .accessibilityAddTraits(.isHeader)
+            VStack(alignment: .leading, spacing: 15) {
+                HStack(alignment: .top, spacing: 14) {
+                    statisticsSummary(AppLanguage.text("Łącznie"), walks: model.walks)
+                    Rectangle().fill(TrailColor.border).frame(width: 1, height: 56)
+                    statisticsSummary(AppLanguage.text("Ostatnie 7 dni"), walks: recent)
+                }
+                HStack(alignment: .bottom, spacing: 10) {
+                    ForEach(days.indices, id: \.self) { index in
+                        VStack(spacing: 4) {
+                            Capsule()
+                                .fill(index == days.indices.last ? TrailColor.pine : TrailColor.moss)
+                                .frame(height: max(4, 45 * distances[index] / maximum))
+                            Text(days[index].formatted(.dateTime.weekday(.abbreviated).locale(TrailFormat.locale)))
+                                .font(.caption2.weight(.medium)).foregroundStyle(TrailColor.muted)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(days[index].formatted(.dateTime.weekday(.wide).locale(TrailFormat.locale)))
+                        .accessibilityValue(TrailFormat.kilometers(distances[index]) + " km")
+                    }
+                }
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel(AppLanguage.text("Dystans w poszczególne dni"))
+            }
+            .padding(16)
+            .background(TrailColor.paper, in: RoundedRectangle(cornerRadius: 19))
+            .overlay { RoundedRectangle(cornerRadius: 19).strokeBorder(TrailColor.border) }
+        }
+    }
+
+    private func statisticsSummary(_ period: String, walks: [Walk]) -> some View {
+        let count = walks.filter { $0.kind == .walk }.count
+        let distance = walks.reduce(0.0) { $0 + $1.distance }
+        return VStack(alignment: .leading, spacing: 5) {
+            Text(period).font(.footnote.weight(.semibold)).foregroundStyle(TrailColor.muted)
+            Text(TrailFormat.kilometers(distance) + " km")
+                .font(.system(.title2, design: .rounded, weight: .heavy).monospacedDigit())
+                .foregroundStyle(TrailColor.pine)
+            Label(AppLanguage.text("Spacery • %lld", count), systemImage: "figure.walk")
+                .font(.subheadline)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+    }
+
     private var history: some View {
         VStack(alignment: .leading, spacing: 11) {
-            Text("Ostatnie aktywności")
+            Text(AppLanguage.text("Ostatnie aktywności"))
                 .font(.system(.title2, design: .serif, weight: .semibold))
                 .accessibilityAddTraits(.isHeader)
             if model.walks.isEmpty {
@@ -272,8 +350,8 @@ struct Dashboard: View {
                         .foregroundStyle(TrailColor.pine)
                         .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 4) {
-                        Text("Brak spacerów").font(.system(.subheadline, design: .rounded, weight: .bold))
-                        Text("Zapisane trasy i ich status pojawią się tutaj.")
+                        Text(AppLanguage.text("Brak spacerów")).font(.system(.subheadline, design: .rounded, weight: .bold))
+                        Text(AppLanguage.text("Zapisane trasy i ich status pojawią się tutaj."))
                             .font(.footnote)
                             .foregroundStyle(TrailColor.muted)
                     }
@@ -302,15 +380,15 @@ private struct ActivityRow: View {
     let openSettings: () -> Void
 
     private var status: (String, String, Color) {
-        if model.syncing.contains(walk.id) { return ("Synchronizacja", "arrow.triangle.2.circlepath", TrailColor.pine) }
+        if model.syncing.contains(walk.id) { return (AppLanguage.text("Synchronizacja"), "arrow.triangle.2.circlepath", TrailColor.pine) }
         if walk.isLocalOnly {
-            return ("Tylko w dzienniku · poniżej \(walk.minimumUploadMinutes) min", "iphone", TrailColor.muted)
+            return (AppLanguage.text("Tylko w dzienniku · poniżej %lld min", Int(walk.minimumUploadMinutes)), "iphone", TrailColor.muted)
         }
         switch walk.syncStatus {
-        case .pending: return ("Czeka na wysyłkę", "clock", TrailColor.muted)
-        case .processing: return ("Strava przetwarza", "clock.arrow.circlepath", TrailColor.pine)
-        case .synced: return ("Wysłano do Strava", "checkmark.circle.fill", TrailColor.pine)
-        case .failed: return ("Błąd wysyłki", "exclamationmark.circle.fill", TrailColor.rust)
+        case .pending: return (AppLanguage.text("Czeka na wysyłkę"), "clock", TrailColor.muted)
+        case .processing: return (AppLanguage.text("Strava przetwarza"), "clock.arrow.circlepath", TrailColor.pine)
+        case .synced: return (AppLanguage.text("Wysłano do Strava"), "checkmark.circle.fill", TrailColor.pine)
+        case .failed: return (AppLanguage.text("Błąd wysyłki"), "exclamationmark.circle.fill", TrailColor.rust)
         }
     }
 
@@ -344,7 +422,7 @@ private struct ActivityRow: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityHint("Otwiera szczegóły i mapę trasy.")
+            .accessibilityHint(AppLanguage.text("Otwiera szczegóły i mapę trasy."))
 
             HStack {
                 Label(status.0, systemImage: status.1)
@@ -355,14 +433,14 @@ private struct ActivityRow: View {
                     Link(destination: url) {
                         Image(systemName: "arrow.up.right").frame(minWidth: 36, minHeight: 28)
                     }
-                    .accessibilityLabel("Otwórz aktywność w Strava")
+                    .accessibilityLabel(AppLanguage.text("Otwórz aktywność w Strava"))
                 } else if walk.canSync && model.stravaConnected {
-                    Button(walk.syncStatus == .processing ? "Sprawdź" : "Ponów") { model.retry(walk.id) }
+                    Button(walk.syncStatus == .processing ? AppLanguage.text("Sprawdź") : AppLanguage.text("Ponów")) { model.retry(walk.id) }
                         .font(.system(.footnote, weight: .bold))
                         .frame(minHeight: 28)
                         .disabled(!model.syncing.isEmpty || model.changingStrava)
                 } else if walk.canSync {
-                    Button("Połącz Strava", action: openSettings)
+                    Button(AppLanguage.text("Połącz Strava"), action: openSettings)
                         .font(.system(.footnote, weight: .bold))
                         .frame(minHeight: 28)
                 }
@@ -374,5 +452,100 @@ private struct ActivityRow: View {
         .padding(13)
         .background(TrailColor.paper, in: RoundedRectangle(cornerRadius: 18))
         .overlay { RoundedRectangle(cornerRadius: 18).strokeBorder(TrailColor.border) }
+    }
+}
+
+struct LiveRouteMap: View {
+    let segments: [[RoutePoint]]
+    let interaction: MapInteractionModes
+
+    var body: some View {
+        Map(interactionModes: interaction) {
+            ForEach(segments.indices, id: \.self) { index in
+                let line = segments[index].map {
+                    CLLocationCoordinate2D(latitude: $0.coordinate.latitude, longitude: $0.coordinate.longitude)
+                }
+                if line.count > 1 {
+                    MapPolyline(coordinates: line)
+                        .stroke(TrailColor.pine, style: StrokeStyle(lineWidth: 5, lineCap: .round, lineJoin: .round))
+                }
+            }
+            if let point = segments.first?.first {
+                Marker("Start", systemImage: "location.fill", coordinate: CLLocationCoordinate2D(
+                    latitude: point.coordinate.latitude, longitude: point.coordinate.longitude
+                )).tint(TrailColor.pine)
+            }
+        }
+        .mapStyle(.standard(pointsOfInterest: .excludingAll))
+    }
+}
+
+private struct LiveWalkView: View {
+    @ObservedObject var model: WalkModel
+    @Environment(\.dismiss) private var dismiss
+    @State private var confirmsDiscard = false
+
+    var body: some View {
+        NavigationStack {
+            if let recording = model.current {
+                LiveRouteMap(segments: recording.routeSegments, interaction: .all)
+                    .safeAreaInset(edge: .bottom, spacing: 0) {
+                        controls(recording)
+                    }
+                    .navigationTitle(recording.isPaused ? AppLanguage.text("Wstrzymano") : recording.kind.title)
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button(AppLanguage.text("Zamknij")) { dismiss() }
+                        }
+                    }
+                    .confirmationDialog(AppLanguage.text("Odrzucić nagranie?"), isPresented: $confirmsDiscard, titleVisibility: .visible) {
+                        Button(AppLanguage.text("Odrzuć nagranie"), role: .destructive) { model.discardRecording(recording.id) }
+                        Button(AppLanguage.text("Anuluj"), role: .cancel) {}
+                    }
+            }
+        }
+        .foregroundStyle(TrailColor.ink)
+        .tint(TrailColor.pine)
+        .onChange(of: model.current?.id) { _, id in if id == nil { dismiss() } }
+        .alert("Shiba Walk", isPresented: Binding(get: { model.notice != nil },
+                                                 set: { if !$0 { model.notice = nil } })) {
+            Button("OK", role: .cancel) { model.notice = nil }
+        } message: {
+            Text(model.notice ?? "")
+        }
+    }
+
+    private func controls(_ recording: Recording) -> some View {
+        VStack(spacing: 12) {
+            HStack {
+                metric(model.recordingSteps?.formatted() ?? "—", AppLanguage.text("Kroki"))
+                TimelineView(.periodic(from: recording.started, by: 1)) { context in
+                    metric(TrailFormat.clock(recording.elapsed(at: context.date)), AppLanguage.text("Czas"))
+                }
+                metric(TrailFormat.kilometers(recording.distance) + " km", AppLanguage.text("Dystans"))
+            }
+            HStack(spacing: 12) {
+                Button(recording.isPaused ? AppLanguage.text("Wznów") : AppLanguage.text("Wstrzymaj")) { model.togglePause(recording.id) }
+                    .buttonStyle(.bordered)
+                Button(AppLanguage.text("Zakończ")) { model.finish() }
+                    .buttonStyle(.borderedProminent)
+                Button(AppLanguage.text("Odrzuć"), role: .destructive) { confirmsDiscard = true }
+                    .buttonStyle(.borderless)
+            }
+            .controlSize(.large)
+        }
+        .padding(15)
+        .frame(maxWidth: .infinity)
+        .background(TrailColor.paper)
+    }
+
+    private func metric(_ value: String, _ label: String) -> some View {
+        VStack(spacing: 4) {
+            Text(value).font(.system(.headline, design: .rounded).monospacedDigit())
+            Text(label).font(.footnote).foregroundStyle(TrailColor.muted)
+        }
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .combine)
     }
 }

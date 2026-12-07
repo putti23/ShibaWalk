@@ -14,6 +14,8 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
     @Published private(set) var settings: DetectionSettings
     @Published private(set) var minimumUploadMinutes: Int
     @Published private(set) var current: Recording?
+    @Published private(set) var recordingSteps: Int?
+    @Published private(set) var events: [ActivityLogEntry] = []
     @Published private(set) var walks: [Walk] = []
     @Published private(set) var lastLocation: CLLocation?
     @Published private(set) var locationStatus: CLAuthorizationStatus = .notDetermined
@@ -27,9 +29,13 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
     private let location = CLLocationManager()
     private let pedometer = CMPedometer()
     private let connection = NWPathMonitor()
+    private let wifi = NWPathMonitor(requiredInterfaceType: .wifi)
+    private var wifiConnected: Bool?
+    private var lastStartBlock: String?
     private let journal = Journal()
     private let strava = Strava()
     private let heartRate = HeartRate()
+    private let liveActivity = WalkLiveActivity()
     private static let preferencesKey = "shibawalk.detection"
     private static let autoStartFromKey = "shibawalk.autoStartFrom"
     private static let minimumUploadKey = "shibawalk.minimumUploadMinutes"
@@ -72,8 +78,9 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
                 }
             }
         } catch {
-            notice = "Nie udało się odczytać dziennika aktywności."
+            notice = AppLanguage.text("Nie udało się odczytać dziennika aktywności.")
         }
+        events = (try? journal.events()) ?? []
         stravaConnected = strava.connected
     }
 
@@ -91,16 +98,16 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
 
     var detectionStatus: (title: String, description: String, icon: String) {
         if !settings.autoStart {
-            return ("Autostart wyłączony", "Możesz rozpocząć spacer ręcznie.", "figure.walk")
+            return (AppLanguage.text("Autostart wyłączony"), AppLanguage.text("Możesz rozpocząć spacer ręcznie."), "figure.walk")
         }
         if !hasPedometer {
-            return ("Krokomierz niedostępny", "Autostart wymaga iPhone’a z krokomierzem.", "exclamationmark.circle")
+            return (AppLanguage.text("Krokomierz niedostępny"), AppLanguage.text("Autostart wymaga iPhone’a z krokomierzem."), "exclamationmark.circle")
         }
         if !canDetect || locationStatus != .authorizedAlways {
-            return ("Autostart wymaga dostępu", "Włącz Ruch i sprawność oraz dokładną lokalizację „Zawsze”.", "exclamationmark.circle")
+            return (AppLanguage.text("Autostart wymaga dostępu"), AppLanguage.text("Włącz Ruch i sprawność oraz dokładną lokalizację „Zawsze”."), "exclamationmark.circle")
         }
-        return ("Autostart włączony",
-                "\(settings.startSteps) kroków / \(settings.startMinutes) min", "location.fill")
+        return (AppLanguage.text("Autostart włączony"),
+                AppLanguage.text("%lld kroków / %lld min", Int(settings.startSteps), Int(settings.startMinutes)), "location.fill")
     }
 
     func boot() {
@@ -117,6 +124,11 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
             Task { @MainActor in self?.syncAvailable() }
         }
         connection.start(queue: DispatchQueue(label: "ShibaWalk.connectivity"))
+        wifi.pathUpdateHandler = { [weak self] path in
+            let connected = path.status == .satisfied
+            Task { @MainActor in self?.wifiChanged(connected) }
+        }
+        wifi.start(queue: DispatchQueue(label: "ShibaWalk.wifi"))
     }
 
     func becameActive() {
@@ -126,6 +138,7 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
         refreshPermissions()
         applyTracking()
         if let homeRegion { location.requestState(for: homeRegion) }
+        updateLiveActivity()
         evaluateSteps()
         syncAvailable()
     }
@@ -176,12 +189,13 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
         do {
             UserDefaults.standard.set(try JSONEncoder().encode(next), forKey: Self.preferencesKey)
         } catch {
-            notice = "Nie udało się zapisać ustawień."
+            notice = AppLanguage.text("Nie udało się zapisać ustawień.")
             return
         }
         settings = next
         cancelHomeCheck()
-        if next.autoStart != old.autoStart || next.home != old.home || next.homeRadius != old.homeRadius {
+        if next.autoStart != old.autoStart || next.home != old.home || next.homeRadius != old.homeRadius
+            || next.startZones != old.startZones {
             resetAutoStart()
         }
         if next.home != old.home || next.homeRadius != old.homeRadius || next.finishAtHome != old.finishAtHome {
@@ -206,18 +220,18 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
             try await heartRate.authorize()
             updateSettings { $0.includeHeartRate = true }
         } catch {
-            notice = "Nie udało się uzyskać dostępu do tętna."
+            notice = AppLanguage.text("Nie udało się uzyskać dostępu do tętna.")
         }
     }
 
     func start(_ kind: ActivityKind, automatic: Bool = false) {
-        guard current == nil else { return }
+        guard current == nil, !automatic || mayStartOnCurrentNetwork() else { return }
         guard isLocationAllowed, preciseLocation else {
             if locationStatus == .notDetermined && !automatic {
                 pendingManualStart = kind
                 requestLocation(always: false)
             } else {
-                notice = "Włącz dokładną lokalizację w ustawieniach iPhone’a, aby nagrać trasę."
+                notice = AppLanguage.text("Włącz dokładną lokalizację w ustawieniach iPhone’a, aby nagrać trasę.")
             }
             return
         }
@@ -225,32 +239,39 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
         do {
             try journal.save(draft)
         } catch {
-            notice = "Nie udało się zapisać rozpoczętego spaceru."
+            notice = AppLanguage.text("Nie udało się zapisać rozpoczętego spaceru.")
             return
         }
         current = draft
+        recordingSteps = nil
+        lastStartBlock = nil
         lastDraftSave = .distantPast
         nextEvaluation = .distantPast
+        log(automatic ? "Rozpoczęto automatycznie." : "Rozpoczęto ręcznie.")
         applyTracking()
+        updateLiveActivity()
     }
 
-    func finish(at date: Date = Date()) {
+    func finish(at date: Date = Date(), reason: String = "Zakończono ręcznie.") {
         guard let draft = current else { return }
-        let walk = draft.finish(at: date, minimumUploadMinutes: minimumUploadMinutes)
+        let walk = draft.finish(at: date, minimumUploadMinutes: minimumUploadMinutes,
+                                 stravaTitle: settings.stravaTitle(for: draft.kind))
         do {
             try journal.save(walk)
         } catch {
-            notice = "Nie udało się zapisać spaceru. Spróbuj zakończyć jeszcze raz."
+            notice = AppLanguage.text("Nie udało się zapisać spaceru. Spróbuj zakończyć jeszcze raz.")
             return
         }
         walks.insert(walk, at: 0)
         do {
             try journal.removeDraft()
         } catch {
-            notice = "Spacer zapisano. Nie udało się usunąć zapisu roboczego."
+            notice = AppLanguage.text("Spacer zapisano. Nie udało się usunąć zapisu roboczego.")
         }
+        log(reason)
         endRecording()
         if walk.canSync { syncAvailable() }
+        else { log("Pominięto Stravę. Czas nagrania poniżej \(walk.minimumUploadMinutes) min.") }
     }
 
     func discardRecording(_ id: UUID) {
@@ -258,19 +279,40 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
         do {
             try journal.removeDraft()
         } catch {
-            notice = "Nie udało się odrzucić nagrania. Spróbuj ponownie."
+            notice = AppLanguage.text("Nie udało się odrzucić nagrania. Spróbuj ponownie.")
             return
         }
+        log("Odrzucono nagranie.")
         endRecording()
     }
 
+    func togglePause(_ id: UUID) {
+        guard var draft = current, draft.id == id else { return }
+        let resume = draft.isPaused
+        if resume { draft.resume(at: Date()) }
+        else { draft.pause(at: Date()) }
+        do {
+            try journal.save(draft)
+        } catch {
+            notice = AppLanguage.text("Nie udało się zmienić stanu nagrania.")
+            return
+        }
+        current = draft
+        lastDraftSave = Date()
+        nextEvaluation = .distantPast
+        log(resume ? "Wznowiono nagranie." : "Wstrzymano nagranie.")
+        applyTracking()
+        updateLiveActivity()
+        evaluateSteps()
+    }
+
     func deleteWalk(_ id: UUID) -> String? {
-        guard !syncing.contains(id) else { return "Poczekaj na zakończenie synchronizacji i spróbuj ponownie." }
+        guard !syncing.contains(id) else { return AppLanguage.text("Poczekaj na zakończenie synchronizacji i spróbuj ponownie.") }
         guard walks.contains(where: { $0.id == id }) else { return nil }
         do {
             try journal.removeWalk(id)
         } catch {
-            return "Nie udało się usunąć aktywności z dziennika."
+            return AppLanguage.text("Nie udało się usunąć aktywności z dziennika.")
         }
         walks.removeAll { $0.id == id }
         return nil
@@ -278,14 +320,77 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
 
     private func endRecording() {
         current = nil
+        recordingSteps = nil
+        updateLiveActivity()
         resetAutoStart()
         applyTracking()
+    }
+
+    private func updateLiveActivity() {
+        liveActivity.update(current, canStart: UIApplication.shared.applicationState == .active)
     }
 
     private func resetAutoStart() {
         autoStartFrom = Date()
         UserDefaults.standard.set(autoStartFrom, forKey: Self.autoStartFromKey)
         nextHomeCheck = .distantPast
+        lastStartBlock = nil
+    }
+
+    private func log(_ text: String) {
+        events.insert(ActivityLogEntry(text), at: 0)
+        if events.count > 100 { events.removeLast(events.count - 100) }
+        do {
+            try journal.saveEvents(events)
+        } catch {
+            Self.routeLog.error("Could not save the activity log.")
+        }
+    }
+
+    private func logBlockedStart(_ reason: String) {
+        guard lastStartBlock != reason else { return }
+        lastStartBlock = reason
+        log("Kroki spełniły próg. Pominięto start. " + reason)
+    }
+
+    private func mayStartOnCurrentNetwork() -> Bool {
+        if wifiConnected == true { logBlockedStart("Połączenie z Wi-Fi.") }
+        return wifiConnected == false
+    }
+
+    private func wifiChanged(_ connected: Bool) {
+        guard wifiConnected != connected else { return }
+        let wasConnected = wifiConnected
+        wifiConnected = connected
+        if let draft = current {
+            if connected, draft.automatic || wasConnected == false || draft.pendingWiFiFinish == true {
+                if !finishForWiFi(), draft.pendingWiFiFinish != true {
+                    var next = draft
+                    next.pendingWiFiFinish = true
+                    current = next
+                    saveDraft(next)
+                }
+            } else if !connected && draft.pendingWiFiFinish == true {
+                var next = draft
+                next.pendingWiFiFinish = nil
+                current = next
+                saveDraft(next)
+            }
+        } else if connected && homeCheckStartedAt != nil {
+            logBlockedStart("Połączenie z Wi-Fi.")
+            cancelHomeCheck()
+        }
+        if !connected {
+            nextEvaluation = .distantPast
+            evaluateSteps()
+        }
+    }
+
+    @discardableResult
+    private func finishForWiFi(at now: Date = Date()) -> Bool {
+        guard wifiConnected == true, let draft = current, draft.automaticFinishFloor(at: now) != nil else { return false }
+        finish(at: now, reason: "Zakończono po połączeniu z Wi-Fi.")
+        return current == nil
     }
 
     func connectStrava(clientID: String, clientSecret: String) async -> String? {
@@ -349,9 +454,10 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
             }
             return
         }
+        guard !draft.isPaused else { return }
         let count = draft.points.count
         let wasOutside = draft.outsideHome
-        for fix in locations where fix.timestamp >= draft.started && fix.timestamp <= Date() {
+        for fix in locations where fix.timestamp >= draft.runningSince && fix.timestamp <= Date() {
             let point = RoutePoint(
                 date: fix.timestamp,
                 coordinate: Coordinate(latitude: fix.coordinate.latitude, longitude: fix.coordinate.longitude),
@@ -360,9 +466,10 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
             )
             draft.add(point)
             let isFresh = abs(fix.timestamp.timeIntervalSinceNow) < 25
-            if isFresh && draft.observeHome(point, settings: settings) {
+            if isFresh && draft.observeHome(point, settings: settings)
+                && draft.automaticFinishFloor(at: fix.timestamp) != nil {
                 current = draft
-                finish(at: fix.timestamp)
+                finish(at: fix.timestamp, reason: "Zakończono po powrocie do domu.")
                 return
             }
         }
@@ -370,9 +477,10 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
             current = draft
             if wasOutside != draft.outsideHome || Date().timeIntervalSince(lastDraftSave) >= 12 {
                 saveDraft(draft)
+                updateLiveActivity()
             }
         }
-        evaluateSteps()
+        if current?.pendingWiFiFinish != true || !finishForWiFi() { evaluateSteps() }
     }
 
     func locationManager(_ manager: CLLocationManager, didStartMonitoringFor region: CLRegion) {
@@ -419,9 +527,13 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
     }
 
     private func confirmAutoStart(with fix: CLLocation) {
-        guard detectsSteps, !isAtHome, CLLocationCoordinate2DIsValid(fix.coordinate) else { return }
+        guard detectsSteps, mayStartOnCurrentNetwork(),
+              CLLocationCoordinate2DIsValid(fix.coordinate) else { return }
         let coordinate = Coordinate(latitude: fix.coordinate.latitude, longitude: fix.coordinate.longitude)
-        guard settings.homePosition(at: coordinate, accuracy: fix.horizontalAccuracy) == .outside else { return }
+        guard !isAtHome, settings.permitsAutoStart(at: coordinate, accuracy: fix.horizontalAccuracy) else {
+            logBlockedStart("Poza dozwolonym obszarem lub niepewna pozycja przy granicy strefy.")
+            return
+        }
         start(settings.defaultKind, automatic: true)
     }
 
@@ -439,7 +551,7 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
 
     private func applyTracking() {
         guard started else { return }
-        let canRecord = current != nil && isLocationAllowed && preciseLocation
+        let canRecord = current?.isPaused == false && isLocationAllowed && preciseLocation
         let detects = detectsSteps
         if !detects || current != nil { cancelHomeCheck() }
         let automaticRecording = canRecord && current?.automatic == true
@@ -458,7 +570,7 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
         }
 
         updateHomeRegion(enabled: detects || (canRecord && settings.finishAtHome))
-        let needsSteps = (detects || (current != nil && settings.autoFinish))
+        let needsSteps = (detects || current != nil)
             && hasPedometer && motionStatus == .authorized
         if needsSteps && !hasMotionUpdates {
             hasMotionUpdates = true
@@ -502,7 +614,7 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
         liveLocationTask = Task { [weak self] in
             do {
                 for try await update in CLLocationUpdate.liveUpdates(.fitness) {
-                    guard !Task.isCancelled, let self, self.current?.id == id else { return }
+                    guard !Task.isCancelled, let self, self.current?.id == id, self.current?.isPaused == false else { return }
                     if let fix = update.location {
                         self.handleLocations([fix])
                     } else {
@@ -515,7 +627,7 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
             } catch {
                 if !Task.isCancelled { Self.routeLog.error("Live route updates ended with a Core Location error.") }
             }
-            guard !Task.isCancelled, let self, self.current?.id == id else { return }
+            guard !Task.isCancelled, let self, self.current?.id == id, self.current?.isPaused == false else { return }
             self.liveLocationTask = nil
             self.startStandardLocationUpdates()
         }
@@ -566,48 +678,60 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
 
     private func evaluateSteps() {
         let now = Date()
+        if current?.pendingWiFiFinish == true, finishForWiFi(at: now) { return }
         guard hasMotionUpdates, !evaluating, now >= nextEvaluation else { return }
         let draft = current
+        guard draft != nil || (detectsSteps && homeCheckStartedAt == nil) else { return }
         let configuration = settings
         let startFrom = autoStartFrom
-        let from: Date
-        if let draft {
-            guard configuration.autoFinish else { return }
-            from = now.addingTimeInterval(-configuration.stopWindow)
-            guard draft.started <= from else { return }
-        } else {
-            guard detectsSteps, !isAtHome, homeCheckStartedAt == nil else { return }
-            from = max(now.addingTimeInterval(-configuration.startWindow), startFrom)
-        }
         evaluating = true
         nextEvaluation = now.addingTimeInterval(8)
         Task {
             defer { evaluating = false }
-            guard let count = await steps(from: from, to: now),
-                  settings == configuration, current?.id == draft?.id else { return }
             if let draft {
-                guard configuration.shouldFinish(steps: count) else { return }
-                let cutoff = await StepCutoff.locate(
-                    startedAt: draft.started, windowStart: from, now: now, recentCount: count
-                ) { from, to in await self.steps(from: from, to: to) }
-                guard let end = cutoff,
-                      current?.id == draft.id, settings == configuration else { return }
-                finish(at: end)
-            } else if startFrom == autoStartFrom && configuration.shouldStart(steps: count) {
-                tryAutoStart()
+                await evaluateRecording(draft, at: now, configuration: configuration)
+            } else {
+                let from = max(now.addingTimeInterval(-configuration.startWindow), startFrom)
+                guard let count = await steps(from: from, to: now),
+                      settings == configuration, current == nil, autoStartFrom == startFrom else { return }
+                if configuration.shouldStart(steps: count) { tryAutoStart() }
+                else { lastStartBlock = nil }
             }
         }
     }
 
+    private func evaluateRecording(_ draft: Recording, at now: Date, configuration: DetectionSettings) async {
+        var total = 0
+        for interval in draft.activeIntervals(until: now) {
+            guard let count = await steps(from: interval.start, to: interval.end) else { return }
+            total += count
+        }
+        guard current?.id == draft.id, current?.runningSince == draft.runningSince,
+              current?.isPaused == draft.isPaused else { return }
+        recordingSteps = total
+        let from = now.addingTimeInterval(-configuration.stopWindow)
+        guard !draft.isPaused, configuration.autoFinish, draft.runningSince <= from,
+              let floor = draft.automaticFinishFloor(at: now), let count = await steps(from: from, to: now), configuration.shouldFinish(steps: count) else { return }
+        let cutoff = await StepCutoff.locate(
+            startedAt: draft.runningSince, windowStart: from, now: now, recentCount: count
+        ) { from, to in await self.steps(from: from, to: to) }
+        guard let end = cutoff, current?.id == draft.id, current?.runningSince == draft.runningSince,
+              current?.isPaused == false, settings == configuration else { return }
+        finish(at: max(end, floor), reason: "Zakończono po bezruchu. Mniej niż \(configuration.stopSteps) kroków przez \(configuration.stopMinutes) min.")
+    }
+
     private func tryAutoStart() {
-        guard detectsSteps, !isAtHome else { return }
-        guard settings.home != nil else {
+        guard detectsSteps, mayStartOnCurrentNetwork() else { return }
+        if isAtHome {
+            logBlockedStart("Strefa domu.")
+            return
+        }
+        guard settings.needsStartLocation else {
             start(settings.defaultKind, automatic: true)
             return
         }
         let now = Date()
         guard homeCheckStartedAt == nil, now >= nextHomeCheck else { return }
-        // Check the boundary once, after the step threshold. A near-boundary or stale fix cannot start a walk.
         nextHomeCheck = now.addingTimeInterval(45)
         homeCheckStartedAt = now
         location.desiredAccuracy = kCLLocationAccuracyNearestTenMeters
@@ -628,7 +752,7 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
             try journal.save(draft)
             lastDraftSave = Date()
         } catch {
-            notice = "Nie udało się zapisać postępu trasy."
+            notice = AppLanguage.text("Nie udało się zapisać postępu trasy.")
         }
     }
 
@@ -703,7 +827,7 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
             walk.syncMessage = error.localizedDescription
             walk.retryOnConnection = (error as? Strava.Failure)?.retryable ?? (error as? URLError != nil)
             do { try save(walk) }
-            catch { notice = "Nie udało się zapisać statusu wysyłki do Strava." }
+            catch { notice = AppLanguage.text("Nie udało się zapisać statusu wysyłki do Strava.") }
         }
     }
 

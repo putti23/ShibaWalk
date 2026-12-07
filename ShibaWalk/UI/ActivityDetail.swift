@@ -28,21 +28,21 @@ struct ActivityDetail: View {
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .confirmationAction) {
-                        Button("Gotowe") { dismiss() }
+                        Button(AppLanguage.text("Gotowe")) { dismiss() }
                     }
                 }
             }
         }
-        .confirmationDialog("Usunąć aktywność?", isPresented: $confirmsDeletion, titleVisibility: .visible) {
-            Button("Usuń z dziennika", role: .destructive) {
+        .confirmationDialog(AppLanguage.text("Usunąć aktywność?"), isPresented: $confirmsDeletion, titleVisibility: .visible) {
+            Button(AppLanguage.text("Usuń z dziennika"), role: .destructive) {
                 if let error = model.deleteWalk(walkID) { deletionError = error }
                 else { dismiss() }
             }
-            Button("Anuluj", role: .cancel) {}
+            Button(AppLanguage.text("Anuluj"), role: .cancel) {}
         } message: {
-            Text("Trasa i jej dane zostaną usunięte z dziennika na tym iPhonie.")
+            Text(AppLanguage.text("Trasa i jej dane zostaną usunięte z dziennika na tym iPhonie."))
         }
-        .alert("Usuwanie aktywności", isPresented: Binding(
+        .alert(AppLanguage.text("Usuwanie aktywności"), isPresented: Binding(
             get: { deletionError != nil }, set: { if !$0 { deletionError = nil } }
         )) {
             Button("OK", role: .cancel) { deletionError = nil }
@@ -58,8 +58,8 @@ struct ActivityDetail: View {
                 .font(.subheadline)
                 .foregroundStyle(TrailColor.muted)
             HStack(spacing: 16) {
-                metric(TrailFormat.kilometers(walk.distance) + " km", title: "Dystans")
-                metric(TrailFormat.clock(walk.elapsed), title: "Czas")
+                metric(TrailFormat.kilometers(walk.distance) + " km", title: AppLanguage.text("Dystans"))
+                metric(TrailFormat.clock(walk.elapsed), title: AppLanguage.text("Czas"))
             }
         }
         .padding(16)
@@ -81,25 +81,33 @@ struct ActivityDetail: View {
             CLLocationCoordinate2D(latitude: $0.coordinate.latitude, longitude: $0.coordinate.longitude)
         }
         return VStack(alignment: .leading, spacing: 10) {
-            Text("Trasa GPS")
+            Text(AppLanguage.text("Trasa GPS"))
                 .font(.system(.title2, design: .serif, weight: .semibold))
                 .accessibilityAddTraits(.isHeader)
             if let start = coordinates.first {
                 Map {
-                    if coordinates.count > 1, let end = coordinates.last {
-                        MapPolyline(coordinates: coordinates)
-                            .stroke(TrailColor.pine, style: StrokeStyle(lineWidth: 5, lineCap: .round, lineJoin: .round))
-                        Marker("Koniec", systemImage: "stop.fill", coordinate: end).tint(TrailColor.rust)
+                    let segments = walk.routeSegments
+                    ForEach(segments.indices, id: \.self) { index in
+                        let segment = segments[index].map {
+                            CLLocationCoordinate2D(latitude: $0.coordinate.latitude, longitude: $0.coordinate.longitude)
+                        }
+                        if segment.count > 1 {
+                            MapPolyline(coordinates: segment)
+                                .stroke(TrailColor.pine, style: StrokeStyle(lineWidth: 5, lineCap: .round, lineJoin: .round))
+                        }
                     }
-                    Marker(coordinates.count == 1 ? "Punkt GPS" : "Start", systemImage: "location.fill", coordinate: start)
+                    if coordinates.count > 1, let end = coordinates.last {
+                        Marker(AppLanguage.text("Koniec"), systemImage: "stop.fill", coordinate: end).tint(TrailColor.rust)
+                    }
+                    Marker(coordinates.count == 1 ? AppLanguage.text("Punkt GPS") : "Start", systemImage: "location.fill", coordinate: start)
                         .tint(TrailColor.pine)
                 }
                 .mapStyle(.standard(pointsOfInterest: .excludingAll))
                 .frame(height: 320)
                 .clipShape(RoundedRectangle(cornerRadius: 19))
-                .accessibilityLabel("Mapa zapisanej trasy")
+                .accessibilityLabel(AppLanguage.text("Mapa zapisanej trasy"))
             } else {
-                Label("Brak zapisanych punktów GPS", systemImage: "location.slash")
+                Label(AppLanguage.text("Brak zapisanych punktów GPS"), systemImage: "location.slash")
                     .font(.subheadline)
                     .foregroundStyle(TrailColor.muted)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -115,14 +123,14 @@ struct ActivityDetail: View {
             Button(role: .destructive) {
                 confirmsDeletion = true
             } label: {
-                Label("Usuń z dziennika", systemImage: "trash")
+                Label(AppLanguage.text("Usuń z dziennika"), systemImage: "trash")
                     .frame(maxWidth: .infinity, minHeight: 44)
             }
             .buttonStyle(.bordered)
             .disabled(syncing)
 
             if syncing {
-                Text("Usuwanie będzie dostępne po zakończeniu synchronizacji.")
+                Text(AppLanguage.text("Usuwanie będzie dostępne po zakończeniu synchronizacji."))
                     .font(.footnote)
                     .foregroundStyle(TrailColor.muted)
             }
