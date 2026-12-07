@@ -110,6 +110,7 @@ final class WalkSharing: ObservableObject {
     var onLocalRemoval: ((UUID) throws -> Void)?
     var onActivityErasure: ((UUID, Date) throws -> Void)?
     var onAccountRemoval: (() async throws -> Void)?
+    var hasLegacySettings: (() -> Bool)?
 
     init(journal: Journal) {
         self.journal = journal
@@ -234,7 +235,8 @@ final class WalkSharing: ObservableObject {
               !journal.accountResetPending, acceptsTerms || appTermsAccepted else { return }
         await operation {
             if state == nil {
-                guard !journal.hasSharingState, try journal.recent().isEmpty, try journal.draft() == nil else {
+                guard hasLegacySettings?() == false, !journal.hasSharingState,
+                      try journal.recent().isEmpty, try journal.draft() == nil, try journal.events().isEmpty else {
                     error = AppLanguage.text("Aby otworzyć demo, użyj iPhone’a bez danych ShibaWalk.")
                     return
                 }
@@ -411,7 +413,7 @@ final class WalkSharing: ObservableObject {
         await operation {
             guard let api, let assignment = assignment() else { throw SharingError.unavailable }
             let key = try groupKey(assignment.dog, account: assignment.author)
-            let invite = SharingInvite(dog: assignment.dog, key: key)
+            let invite = SharingInvite(dog: assignment.dog, key: key, reviewProjectHost: state?.reviewProjectHost)
             let credentials = try await validSession()
             try await api.change("invite", credentials,
                                  ["p_dog": assignment.dog.uuidString, "p_token_hash": SharingCrypto.digest(invite.token)])
@@ -424,6 +426,7 @@ final class WalkSharing: ObservableObject {
         await operation(invalidInvite: true) {
             guard let api, var next = state, enabled else { throw SharingError.unavailable }
             let invite = try SharingInvite(code: code)
+            guard invite.belongs(toReviewProject: next.reviewProjectHost) else { throw SharingError.invalidInvite }
             let credentials = try await validSession()
             // Keep the key staged on this phone until membership is confirmed. An interrupted
             // response can be recovered on the next sync without reusing the invitation.

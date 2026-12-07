@@ -19,6 +19,12 @@ struct SharingCryptoCheck {
         let invite = SharingInvite(dog: group, key: key)
         let scanned = try SharingInvite(code: invite.code())
         precondition(scanned.key == key && scanned.dog == group && scanned.token == invite.token)
+        let reviewHost = "review-demo.supabase.co"
+        let review = try SharingInvite(code: SharingInvite(dog: group, key: key, reviewProjectHost: reviewHost).code())
+        precondition(scanned.version == 1 && scanned.belongs(toReviewProject: nil))
+        precondition(!scanned.belongs(toReviewProject: reviewHost))
+        precondition(review.version == 2 && review.belongs(toReviewProject: reviewHost))
+        precondition(!review.belongs(toReviewProject: nil) && !review.belongs(toReviewProject: "other.supabase.co"))
 
         let now = Date()
         let point = RoutePoint(date: now, coordinate: Coordinate(latitude: 50, longitude: 20), altitude: 100, accuracy: 3)

@@ -128,7 +128,14 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
             guard let self else { return }
             try await clearLocalAccount()
         }
+        sharing.hasLegacySettings = { [weak self] in
+            guard let self else { return true }
+            strava.reloadCredentials()
+            return strava.connected || Self.accountPreferences.contains { UserDefaults.standard.object(forKey: $0) != nil }
+        }
     }
+
+    private static let accountPreferences = [preferencesKey, fitnessKey, minimumUploadKey, "discoveryBlockedAuthors"]
 
     private func clearLocalAccount() async throws {
         let upload = syncTask
@@ -152,7 +159,7 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
         minimumUploadMinutes = Walk.defaultMinimumUploadMinutes
         fitnessEnabled = false
         fitnessError = false
-        for key in [Self.preferencesKey, Self.fitnessKey, Self.minimumUploadKey, "discoveryBlockedAuthors"] {
+        for key in Self.accountPreferences {
             UserDefaults.standard.removeObject(forKey: key)
         }
         endRecording()

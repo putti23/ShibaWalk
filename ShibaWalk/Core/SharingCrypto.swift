@@ -19,16 +19,18 @@ struct SharingInvite: Codable {
     let dog: UUID
     let token: String
     let key: Data
+    let reviewProjectHost: String?
 
     func code() throws -> String {
         try "shibawalk-group:" + JSONEncoder().encode(self).base64EncodedString()
     }
 
-    init(dog: UUID, key: Data) {
-        self.version = 1
+    init(dog: UUID, key: Data, reviewProjectHost: String? = nil) {
+        self.version = reviewProjectHost == nil ? 1 : 2
         self.dog = dog
         self.token = SharingCrypto.randomBytes().base64EncodedString()
         self.key = key
+        self.reviewProjectHost = reviewProjectHost
     }
 
     init(code: String) throws {
@@ -38,10 +40,12 @@ struct SharingInvite: Codable {
             throw SharingError.invalidInvite
         }
         let invite = try JSONDecoder().decode(Self.self, from: data)
-        guard invite.version == 1, invite.key.count == 32,
+        guard invite.version == (invite.reviewProjectHost == nil ? 1 : 2), invite.key.count == 32,
               Data(base64Encoded: invite.token)?.count == 32 else { throw SharingError.invalidInvite }
         self = invite
     }
+
+    func belongs(toReviewProject host: String?) -> Bool { reviewProjectHost == host }
 }
 
 enum SharingError: Error {
