@@ -19,6 +19,7 @@ struct PublishWalkView: View {
     @State private var photoError = false
 
     private var segments: [[[Double]]] { RoutePublication.geometry(from: walk) }
+    private var canPublish: Bool { !busy && !segments.isEmpty && description.count <= 1200 && selections.count == photos.count }
 
     var body: some View {
         Form {
@@ -41,8 +42,17 @@ struct PublishWalkView: View {
                     if !photos.isEmpty { DiscoveryPhotos(photos: photos) }
                     if photoError { Text(AppLanguage.text("Nie udało się przygotować zdjęcia. Wybierz inne.")).foregroundStyle(.secondary) }
                 }
-                Button(AppLanguage.text("Publikuj trasę")) { confirmsPublish = true }
-                    .disabled(busy || segments.isEmpty || description.count > 1200 || selections.count != photos.count)
+                Button {
+                    confirmsPublish = true
+                } label: {
+                    Label(AppLanguage.text("Publikuj trasę"), systemImage: "arrow.up.circle.fill")
+                }
+                .buttonStyle(TrailButton())
+                .disabled(!canPublish)
+                .opacity(canPublish ? 1 : 0.45)
+                .listRowBackground(Color.clear)
+                .listRowInsets(EdgeInsets())
+                .accessibilityIdentifier("submit-public-route")
             }
             if busy { ProgressView() }
             if let failure { Text(failure).foregroundStyle(TrailColor.rust) }
@@ -276,6 +286,13 @@ struct PublicRouteReviewQueue: View {
     @ObservedObject var store: WalkSharing
     @State private var entries: [ReviewPublication] = []
     @State private var failure: String?
+    @State private var hasLoaded = false
+    @State private var busy = false
+    @State private var confirmation: String?
+
+    private var showsConfirmation: Binding<Bool> {
+        Binding(get: { confirmation != nil }, set: { if !$0 { confirmation = nil } })
+    }
 
     var body: some View {
         List {
@@ -285,31 +302,70 @@ struct PublicRouteReviewQueue: View {
                         PublicWalkView(store: store, routeID: entry.id, useAccount: true)
                     }
                     if entry.status == .pending {
-                        Button(AppLanguage.text("Zatwierdź publikację")) { decide(entry, approve: true) }
+                        Button(AppLanguage.text("Zatwierdź publikację")) { Task { await decide(entry, approve: true) } }
+                            .disabled(busy)
                     }
-                    Button(AppLanguage.text("Odrzuć trasę"), role: .destructive) { decide(entry, approve: false) }
+                    Button(AppLanguage.text("Odrzuć trasę"), role: .destructive) { Task { await decide(entry, approve: false) } }
+                        .disabled(busy)
                 } header: {
                     Text(entry.reports > 0 ? AppLanguage.text("Zgłoszenia: %lld", entry.reports) : entry.status.label)
                 }
             }
-            if let failure { Text(failure).foregroundStyle(TrailColor.rust) }
+            if !entries.isEmpty, let failure { Text(failure).foregroundStyle(TrailColor.rust) }
+        }
+        .overlay {
+            if entries.isEmpty {
+                if let failure {
+                    ContentUnavailableView {
+                        Label(failure, systemImage: "exclamationmark.circle")
+                    } actions: {
+                        Button(AppLanguage.text("Ponów")) { Task { await refresh() } }
+                            .disabled(busy)
+                    }
+                } else if hasLoaded {
+                    ContentUnavailableView(AppLanguage.text("Brak tras do zaakceptowania"), systemImage: "checkmark.circle")
+                } else {
+                    ProgressView()
+                }
+            }
         }
         .navigationTitle(AppLanguage.text("Moderacja tras"))
-        .task { await load() }
-        .refreshable { await load() }
+        .task { await refresh() }
+        .refreshable { await refresh() }
+        .alert(confirmation ?? "", isPresented: showsConfirmation) {
+            Button("OK", role: .cancel) {}
+        }
+    }
+
+    private func refresh() async {
+        guard !busy else { return }
+        busy = true
+        defer { busy = false }
+        await load()
     }
 
     private func load() async {
-        do { entries = try await store.discover("review_queue", authenticated: true) }
-        catch { failure = AppLanguage.text("Nie udało się pobrać danych trasy.") }
+        do {
+            entries = try await store.discover("review_queue", authenticated: true)
+            hasLoaded = true
+            failure = nil
+        } catch {
+            if !Task.isCancelled { failure = AppLanguage.text("Nie udało się pobrać danych trasy.") }
+        }
     }
 
-    private func decide(_ entry: ReviewPublication, approve: Bool) {
-        Task {
-            do {
-                try await store.changeDiscovery("review", ["p_id": entry.id.uuidString, "p_approve": approve])
-                await load()
-            } catch { failure = AppLanguage.text("Nie udało się zapisać decyzji.") }
+    private func decide(_ entry: ReviewPublication, approve: Bool) async {
+        guard !busy else { return }
+        busy = true
+        failure = nil
+        defer { busy = false }
+        do {
+            try await store.changeDiscovery("review", ["p_id": entry.id.uuidString, "p_approve": approve])
+            entries.removeAll { $0.id == entry.id }
+            confirmation = AppLanguage.text(approve ? "Trasa została opublikowana" : "Trasa została odrzucona")
+            await load()
+        } catch {
+            failure = AppLanguage.text("Nie udało się zapisać decyzji.")
         }
     }
 }

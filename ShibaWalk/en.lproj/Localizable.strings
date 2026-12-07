@@ -299,3 +299,7 @@
 "Odrzuć trasę" = "Decline route";
 "Zgłoszenia: %lld" = "Reports: %lld";
 "Nie udało się zapisać decyzji." = "Could not save your decision.";
+
+"Brak tras do zaakceptowania" = "No routes awaiting approval";
+"Trasa została opublikowana" = "Route published";
+"Trasa została odrzucona" = "Route declined";

@@ -299,3 +299,7 @@
 "Odrzuć trasę" = "Odrzuć trasę";
 "Zgłoszenia: %lld" = "Zgłoszenia: %lld";
 "Nie udało się zapisać decyzji." = "Nie udało się zapisać decyzji.";
+
+"Brak tras do zaakceptowania" = "Brak tras do zaakceptowania";
+"Trasa została opublikowana" = "Trasa została opublikowana";
+"Trasa została odrzucona" = "Trasa została odrzucona";

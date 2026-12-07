@@ -15,24 +15,22 @@ struct ActivityDetail: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 18) {
                         summary(walk)
-                        route(walk)
-                        if model.sharing.isOwn(walk) {
-                            if walk.routeSegments.contains(where: { $0.count >= 2 }) {
-                                if model.sharing.hasAccount {
-                                    NavigationLink {
-                                        PublishWalkView(store: model.sharing, walk: walk)
-                                    } label: {
-                                        Label(AppLanguage.text("Publikacja trasy"), systemImage: "globe.europe.africa")
-                                            .frame(maxWidth: .infinity, minHeight: 44)
-                                    }
-                                    .buttonStyle(.bordered)
-                                } else {
-                                    Text(AppLanguage.text("Zaloguj się we współdzieleniu spacerów, aby opublikować trasę."))
-                                        .font(.footnote).foregroundStyle(TrailColor.muted)
+                        if model.sharing.isOwn(walk), walk.routeSegments.contains(where: { $0.count >= 2 }) {
+                            if model.sharing.hasAccount {
+                                NavigationLink {
+                                    PublishWalkView(store: model.sharing, walk: walk)
+                                } label: {
+                                    Label(AppLanguage.text("Publikuj trasę"), systemImage: "globe.europe.africa")
                                 }
+                                .buttonStyle(TrailButton())
+                                .accessibilityIdentifier("open-route-publisher")
+                            } else {
+                                Text(AppLanguage.text("Zaloguj się we współdzieleniu spacerów, aby opublikować trasę."))
+                                    .font(.footnote).foregroundStyle(TrailColor.muted)
                             }
-                            deleteButton
                         }
+                        route(walk)
+                        if model.sharing.isOwn(walk) { deleteButton }
                     }
                     .padding(22)
                     .frame(maxWidth: 570)
