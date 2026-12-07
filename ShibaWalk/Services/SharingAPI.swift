@@ -6,14 +6,14 @@ struct SharingConfiguration {
     let publishableKey: String
     let adminPublicKey: Data
 
-    static func fromBundle() -> Self? {
+    static func fromBundle(prefix: String = "Sharing") -> Self? {
         let bundle = Bundle.main
-        guard let address = bundle.object(forInfoDictionaryKey: "SharingURL") as? String,
+        guard let address = bundle.object(forInfoDictionaryKey: prefix + "URL") as? String,
               let url = URL(string: address), url.scheme == "https", url.host != nil, url.user == nil,
               url.query == nil, url.fragment == nil, url.path.isEmpty || url.path == "/",
-              let key = bundle.object(forInfoDictionaryKey: "SharingPublishableKey") as? String,
+              let key = bundle.object(forInfoDictionaryKey: prefix + "PublishableKey") as? String,
               key.hasPrefix("sb_publishable_"),
-              let publicKey = bundle.object(forInfoDictionaryKey: "SharingAdminPublicKey") as? String,
+              let publicKey = bundle.object(forInfoDictionaryKey: prefix + "AdminPublicKey") as? String,
               let publicData = Data(base64Encoded: publicKey), publicData.count == 32 else { return nil }
         return Self(url: url, publishableKey: key, adminPublicKey: publicData)
     }
@@ -122,6 +122,11 @@ final class SharingAPI: NSObject, URLSessionTaskDelegate {
                               body: ["provider": "apple", "id_token": token, "nonce": nonce]))
     }
 
+    func signIn(email: String, password: String) async throws -> SharingSession {
+        try decode(await post("auth/v1/token", query: [URLQueryItem(name: "grant_type", value: "password")],
+                              body: ["email": email, "password": password]))
+    }
+
     func refresh(_ session: SharingSession) async throws -> SharingSession {
         try decode(await post("auth/v1/token", query: [URLQueryItem(name: "grant_type", value: "refresh_token")],
                               body: ["refresh_token": session.refreshToken]))
@@ -176,7 +181,7 @@ final class SharingAPI: NSObject, URLSessionTaskDelegate {
         case 200...299: return data
         case 401: throw SharingError.invalidSession
         case 403: throw SharingError.denied
-        case 400 where path == "auth/v1/token" && query?.first?.value == "refresh_token":
+        case 400 where path == "auth/v1/token" && ["password", "refresh_token"].contains(query?.first?.value ?? ""):
             throw SharingError.invalidSession
         default: throw SharingError.server
         }

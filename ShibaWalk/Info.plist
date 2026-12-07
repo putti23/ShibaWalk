@@ -19,7 +19,7 @@
 	<key>CFBundleShortVersionString</key>
 	<string>1.7</string>
 	<key>CFBundleVersion</key>
-	<string>14</string>
+	<string>15</string>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>
@@ -57,6 +57,12 @@
 	<string>$(SHARING_PUBLISHABLE_KEY)</string>
 	<key>SharingAdminPublicKey</key>
 	<string>$(SHARING_ADMIN_PUBLIC_KEY)</string>
+	<key>SharingReviewURL</key>
+	<string>$(SHARING_REVIEW_URL)</string>
+	<key>SharingReviewPublishableKey</key>
+	<string>$(SHARING_REVIEW_PUBLISHABLE_KEY)</string>
+	<key>SharingReviewAdminPublicKey</key>
+	<string>$(SHARING_REVIEW_ADMIN_PUBLIC_KEY)</string>
 	<key>UILaunchScreen</key>
 	<dict/>
 	<key>UISupportedInterfaceOrientations</key>

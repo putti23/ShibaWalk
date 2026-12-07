@@ -9,6 +9,7 @@ struct SharingSettings: View {
     @ObservedObject var store: WalkSharing
     let settingUp: Bool
     let present: (SharingSheet) -> Void
+    @State private var confirmsReviewSignOut = false
 
     var body: some View {
         Section {
@@ -59,7 +60,10 @@ struct SharingSettings: View {
             if let error = store.error ?? store.syncError {
                 Text(error).font(.footnote).foregroundStyle(TrailColor.rust)
             }
-            if store.hasAccount {
+            if store.isReviewAccount {
+                Button(AppLanguage.text("Wyloguj z demo"), role: .destructive) { confirmsReviewSignOut = true }
+                    .disabled(store.busy)
+            } else if store.hasAccount {
                 Button(AppLanguage.text("Usuń konto i dane z chmury"), role: .destructive) { present(.deleteAccount) }
                     .disabled(store.busy)
             }
@@ -68,6 +72,12 @@ struct SharingSettings: View {
             Label(AppLanguage.text("Grupa opiekunów"), systemImage: "person.2")
         } footer: {
             Text(AppLanguage.text("Wyłączenie zatrzymuje synchronizację nowych spacerów. Już zapisane spacery możesz usunąć osobno lub usunąć konto i dane z chmury."))
+        }
+        .confirmationDialog(AppLanguage.text("Wyczyścić dane demo na tym iPhonie?"),
+                            isPresented: $confirmsReviewSignOut, titleVisibility: .visible) {
+            Button(AppLanguage.text("Wyloguj z demo"), role: .destructive) {
+                Task { await store.resetLocalAccount() }
+            }
         }
     }
 }

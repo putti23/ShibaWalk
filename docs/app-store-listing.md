@@ -51,3 +51,15 @@ ShibaWalk records walks and hikes with your dog. See your GPS track on the map a
 **Keywords**
 
 dog,walk,dogpark,gps,steps,hiking,caregiver,map,pet,route,tracker
+
+## App Review
+
+Set `SHARING_REVIEW_URL`, `SHARING_REVIEW_PUBLISHABLE_KEY` and `SHARING_REVIEW_ADMIN_PUBLIC_KEY` in the release build configuration. Use a separate Supabase project with the same migrations, closed registration and dedicated email/password users. Keep review credentials in App Store Connect. Keep the demo project active throughout review.
+
+Suggested App Review notes
+
+> On the welcome screen, accept the terms and select **App Review demo**. Use the username and password in App Review Information. This account uses a separate environment with sample data. Regular accounts use Sign in with Apple.
+>
+> On Start, tap **Add a sample walk**. Open it in **History** to see its GPS map and to test submitting a route. Open **Search** to find the sample riverside route and browse dog parks around Kraków. Public submissions go into moderation.
+>
+> To test caregiver sharing, open **Settings**, enable walk sharing and enter a display name on two devices. Sign in with the second demo account on the second device. On one device choose **Invite a new caregiver** and on the other choose **Join a caregiver group** to scan the QR code. **Sign out of demo** is in Settings. Strava exports require a connected Strava account. Apple Fitness export uses the device’s Apple Health permission. Use a real device for motion detection, background GPS and Live Activities.

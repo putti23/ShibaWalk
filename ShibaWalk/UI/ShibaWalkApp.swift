@@ -28,6 +28,7 @@ private struct AccountGate: View {
     @State private var restoringSession = true
     @State private var acceptsTerms = false
     @State private var showsTerms = false
+    @State private var showsReviewSignIn = false
     @State private var confirmsLocalReset = false
     @State private var nonce = ""
     @State private var signInError: String?
@@ -70,6 +71,10 @@ private struct AccountGate: View {
                     }
             }
             .preferredColorScheme(.light)
+        }
+        .sheet(isPresented: $showsReviewSignIn) {
+            ReviewSignIn(store: store, acceptsTerms: acceptsTerms)
+                .preferredColorScheme(.light)
         }
     }
 
@@ -125,17 +130,29 @@ private struct AccountGate: View {
                         .disabled(store.busy)
                 }
                 if store.busy { ProgressView().tint(.white).frame(maxWidth: .infinity) }
-                SignInWithAppleButton(.signIn) { request in
-                    signInError = nil
-                    nonce = SharingCrypto.randomBytes().map { String(format: "%02x", $0) }.joined()
-                    request.nonce = SharingCrypto.digest(nonce)
-                } onCompletion: { result in
-                    authenticate(result)
+                if store.appleSignInAvailable {
+                    SignInWithAppleButton(.signIn) { request in
+                        signInError = nil
+                        nonce = SharingCrypto.randomBytes().map { String(format: "%02x", $0) }.joined()
+                        request.nonce = SharingCrypto.digest(nonce)
+                    } onCompletion: { result in
+                        authenticate(result)
+                    }
+                    .signInWithAppleButtonStyle(.white)
+                    .frame(height: 52)
+                    .disabled(store.busy || (!acceptsTerms && !store.appTermsAccepted))
+                    .opacity(!acceptsTerms && !store.appTermsAccepted ? 0.65 : 1)
                 }
-                .signInWithAppleButtonStyle(.white)
-                .frame(height: 52)
-                .disabled(!store.available || store.busy || (!acceptsTerms && !store.appTermsAccepted))
-                .opacity(!acceptsTerms && !store.appTermsAccepted ? 0.65 : 1)
+                if store.reviewSignInAvailable {
+                    Button(AppLanguage.text("Demo dla recenzenta Apple")) {
+                        signInError = nil
+                        store.report(nil)
+                        showsReviewSignIn = true
+                    }
+                    .font(.footnote.weight(.semibold))
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .disabled(store.busy || (!acceptsTerms && !store.appTermsAccepted))
+                }
             }
             .foregroundStyle(.white)
             .frame(maxWidth: 440)
@@ -157,6 +174,48 @@ private struct AccountGate: View {
         }
         let requestNonce = nonce
         Task { await store.signInForLaunch(token: token, nonce: requestNonce, acceptsTerms: acceptsTerms) }
+    }
+}
+
+private struct ReviewSignIn: View {
+    @Environment(\.dismiss) private var dismiss
+    @ObservedObject var store: WalkSharing
+    let acceptsTerms: Bool
+    @State private var email = ""
+    @State private var password = ""
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                TextField(AppLanguage.text("Adres e-mail"), text: $email)
+                    .keyboardType(.emailAddress)
+                    .textContentType(.username)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                SecureField(AppLanguage.text("Hasło"), text: $password)
+                    .textContentType(.password)
+                Button(AppLanguage.text("Zaloguj do demo")) {
+                    Task {
+                        await store.signInForReview(email: email.trimmingCharacters(in: .whitespacesAndNewlines),
+                                                    password: password, acceptsTerms: acceptsTerms)
+                        if store.launchAuthorized { dismiss() }
+                    }
+                }
+                .disabled(store.busy || email.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || password.isEmpty)
+                if store.busy { ProgressView() }
+                if let error = store.error {
+                    Text(error).font(.footnote).foregroundStyle(TrailColor.rust)
+                }
+            }
+            .navigationTitle(AppLanguage.text("Demo dla recenzenta Apple"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(AppLanguage.text("Anuluj")) { dismiss() }.disabled(store.busy)
+                }
+            }
+            .interactiveDismissDisabled(store.busy)
+        }
     }
 }
 

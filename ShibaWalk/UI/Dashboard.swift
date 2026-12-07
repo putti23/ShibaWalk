@@ -23,6 +23,12 @@ struct Dashboard: View {
                 header
                 if let recording = model.current { activePanel(recording) }
                 else { startPanel }
+                if model.canAddReviewWalk {
+                    Button(AppLanguage.text("Dodaj przykładowy spacer"), systemImage: "figure.walk") {
+                        model.addReviewWalk()
+                    }
+                    .buttonStyle(.bordered)
+                }
                 automationCard
                 Button(action: openHistory) { statistics }.buttonStyle(.plain)
                     .accessibilityHint(AppLanguage.text("Otwiera historię aktywności."))
@@ -62,10 +68,16 @@ struct Dashboard: View {
                 .frame(width: 43, height: 43)
                 .clipShape(RoundedRectangle(cornerRadius: 13))
                 .accessibilityHidden(true)
-            Text("Shiba Walk")
-                .font(.system(.title2, design: .rounded, weight: .heavy))
-                .tracking(-0.7)
-                .accessibilityAddTraits(.isHeader)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Shiba Walk")
+                    .font(.system(.title2, design: .rounded, weight: .heavy))
+                    .tracking(-0.7)
+                    .accessibilityAddTraits(.isHeader)
+                if model.sharing.isReviewAccount {
+                    Text(AppLanguage.text("Demo dla recenzenta Apple"))
+                        .font(.caption).foregroundStyle(TrailColor.muted)
+                }
+            }
             Spacer()
             Button {
                 openSettings()

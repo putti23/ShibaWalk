@@ -68,7 +68,9 @@ struct DiscoveryView: View {
             .navigationTitle(AppLanguage.text("Wyszukaj"))
             .navigationBarTitleDisplayMode(.inline)
             .task(id: browseKey) { if filter == .walks { await search() } }
-            .onAppear { location.requestIfAuthorized() }
+            .onAppear {
+                if !store.isReviewAccount { location.requestIfAuthorized() }
+            }
             .onChange(of: location.coordinate) { _, value in
                 guard let value else { return }
                 selectCenter(value, userLocation: true)

@@ -25,6 +25,7 @@ final class WalkSharing: ObservableObject {
         var acceptedTermsVersion: Int?
         var historyCutoff: Date?
         var appTermsAccepted: Bool?
+        var reviewProjectHost: String?
         var erasureCutoff: Date?
     }
 
@@ -69,7 +70,15 @@ final class WalkSharing: ObservableObject {
     @Published private(set) var syncError: String?
     @Published private(set) var lastSync: Date?
 
-    private let api = SharingConfiguration.fromBundle().map(SharingAPI.init)
+    private let productionAPI: SharingAPI?
+    private let reviewAPI: SharingAPI?
+    private let productionSessionKey = "session"
+    private let reviewSessionKey = "review-session"
+    private var sessionKey: String { isReviewAccount ? reviewSessionKey : productionSessionKey }
+    private var api: SharingAPI? {
+        guard let host = state?.reviewProjectHost else { return productionAPI }
+        return reviewAPI?.configuration.url.host == host ? reviewAPI : nil
+    }
     private let journal: Journal
     private var session: SharingSession?
     private var refresh: Task<SharingSession, Error>?
@@ -86,6 +95,9 @@ final class WalkSharing: ObservableObject {
     var hasOlderGroupWalks: Bool { feed?.older != nil }
     var accountResetPending: Bool { journal.accountResetPending }
     var available: Bool { api != nil }
+    var appleSignInAvailable: Bool { productionAPI != nil && !isReviewAccount }
+    var reviewSignInAvailable: Bool { reviewAPI != nil && (state == nil || isReviewAccount) }
+    var isReviewAccount: Bool { state?.reviewProjectHost != nil }
     var enabled: Bool { !journal.accountResetPending && state?.enabled == true && api != nil }
     var name: String { state?.name ?? "" }
     var groups: [SharingGroup] { state?.groups ?? [] }
@@ -101,11 +113,22 @@ final class WalkSharing: ObservableObject {
 
     init(journal: Journal) {
         self.journal = journal
-        session = SharingKeychain.read("session").flatMap { try? JSONDecoder().decode(SharingSession.self, from: $0) }
+        let production = SharingConfiguration.fromBundle()
+        productionAPI = production.map(SharingAPI.init)
+        if let productionHost = production?.url.host?.lowercased(),
+           let review = SharingConfiguration.fromBundle(prefix: "SharingReview"),
+           let reviewHost = review.url.host?.lowercased(), reviewHost.hasSuffix(".supabase.co"),
+           reviewHost != productionHost,
+           review.publishableKey != production?.publishableKey {
+            reviewAPI = SharingAPI(review)
+        } else {
+            reviewAPI = nil
+        }
         let stored = try? journal.loadSharingState(State.self)
         state = stored
-        if let state, state.account != session?.user.id { session = nil }
-        canResetLocalAccount = journal.accountResetPending
+        let savedSession = SharingKeychain.read(sessionKey).flatMap { try? JSONDecoder().decode(SharingSession.self, from: $0) }
+        if let stored, stored.account == savedSession?.user.id { session = savedSession }
+        canResetLocalAccount = journal.accountResetPending || (isReviewAccount && api == nil)
         restoreFeed()
     }
 
@@ -162,7 +185,7 @@ final class WalkSharing: ObservableObject {
                     throw SharingError.invalidSession
                 }
                 if let erased = profile.erasedAt { try applyActivityErasure(erased, account: credentials.user.id) }
-                isAdmin = profile.admin
+                isAdmin = profile.admin && !isReviewAccount
                 launchAuthorized = true
             } catch SharingError.invalidSession {
                 canResetLocalAccount = true
@@ -176,7 +199,7 @@ final class WalkSharing: ObservableObject {
     }
 
     func resetLocalAccount() async {
-        guard canResetLocalAccount, !busy else { return }
+        guard (canResetLocalAccount || isReviewAccount), !busy else { return }
         await operation {
             if !journal.accountResetPending { try journal.beginAccountReset() }
             try await finishLocalAccountReset()
@@ -199,34 +222,60 @@ final class WalkSharing: ObservableObject {
     }
 
     func signInForLaunch(token: String, nonce: String, acceptsTerms: Bool) async {
-        guard let api, !journal.accountResetPending else { return }
+        guard appleSignInAvailable, let productionAPI, !journal.accountResetPending else { return }
         await operation {
-            let credentials = try await api.signIn(token: token, nonce: nonce)
-            let account = credentials.user.id
-            if let state, state.account != account {
-                canResetLocalAccount = true
-                error = AppLanguage.text("Na tym iPhonie są dane innego konta ShibaWalk.")
+            let credentials = try await productionAPI.signIn(token: token, nonce: nonce)
+            try await finishSignIn(credentials, api: productionAPI, reviewHost: nil, acceptsTerms: acceptsTerms)
+        }
+    }
+
+    func signInForReview(email: String, password: String, acceptsTerms: Bool) async {
+        guard reviewSignInAvailable, let reviewAPI, let host = reviewAPI.configuration.url.host,
+              !journal.accountResetPending, acceptsTerms || appTermsAccepted else { return }
+        await operation {
+            if state == nil {
+                guard !journal.hasSharingState, try journal.recent().isEmpty, try journal.draft() == nil else {
+                    error = AppLanguage.text("Aby otworzyć demo, użyj iPhone’a bez danych ShibaWalk.")
+                    return
+                }
+            }
+            let credentials: SharingSession
+            do { credentials = try await reviewAPI.signIn(email: email, password: password) }
+            catch SharingError.invalidSession {
+                error = AppLanguage.text("Sprawdź dane logowania do konta demonstracyjnego.")
                 return
             }
-            let profile: AppAccount = try await api.call("open_account", credentials, [
-                "p_accept": acceptsTerms, "p_name": AppLanguage.text("Opiekun")
-            ])
-            guard profile.accepted else {
-                if var next = state {
-                    next.appTermsAccepted = false
-                    try save(next)
-                }
-                throw SharingError.denied
-            }
-            try storeSession(credentials)
-            var next = state ?? State(account: account, name: profile.name ?? "")
-            next.appTermsAccepted = true
-            try save(next)
-            if let erased = profile.erasedAt { try applyActivityErasure(erased, account: account) }
-            isAdmin = profile.admin
-            canResetLocalAccount = false
-            launchAuthorized = true
+            try await finishSignIn(credentials, api: reviewAPI, reviewHost: host, acceptsTerms: acceptsTerms)
         }
+    }
+
+    private func finishSignIn(_ credentials: SharingSession, api: SharingAPI, reviewHost: String?,
+                              acceptsTerms: Bool) async throws {
+        let account = credentials.user.id
+        if let state, state.account != account || state.reviewProjectHost != reviewHost {
+            canResetLocalAccount = true
+            error = AppLanguage.text("Na tym iPhonie są dane innego konta ShibaWalk.")
+            return
+        }
+        let profile: AppAccount = try await api.call("open_account", credentials, [
+            "p_accept": acceptsTerms, "p_name": AppLanguage.text("Opiekun")
+        ])
+        guard profile.accepted else {
+            if var next = state {
+                next.appTermsAccepted = false
+                try save(next)
+            }
+            throw SharingError.denied
+        }
+        var next = state ?? State(account: account, name: profile.name ?? "", reviewProjectHost: reviewHost)
+        next.appTermsAccepted = true
+        // Persist the backend before its credentials so an interrupted login cannot cross projects.
+        try save(next)
+        try storeSession(credentials)
+        if let erased = profile.erasedAt { try applyActivityErasure(erased, account: account) }
+        isAdmin = profile.admin && reviewHost == nil
+        canResetLocalAccount = false
+        launchAuthorized = true
     }
 
     func eraseActivities() async -> Bool {
@@ -337,7 +386,7 @@ final class WalkSharing: ObservableObject {
     }
 
     func deleteAccount(code: String, identityToken: String, nonce: String) async {
-        guard let api else { return }
+        guard !isReviewAccount, let api else { return }
         await operation {
             let credentials = try await validSession()
             try await api.deleteAccount(code: code, identityToken: identityToken, nonce: nonce, session: credentials)
@@ -519,7 +568,7 @@ final class WalkSharing: ObservableObject {
         let syncState: SyncState = try await api.call("sync_state", credentials)
         try Task.checkCancellation()
         if let cutoff = syncState.erasedAt { try applyActivityErasure(cutoff, account: account) }
-        isAdmin = syncState.admin
+        isAdmin = syncState.admin && !isReviewAccount
         for deletion in state?.deletions.values.map({ $0 }) ?? [] {
             try Task.checkCancellation()
             try await api.change("delete_walk", credentials,
@@ -822,7 +871,7 @@ final class WalkSharing: ObservableObject {
     }
 
     private func storeSession(_ newSession: SharingSession) throws {
-        try SharingKeychain.write(JSONEncoder().encode(newSession), to: "session")
+        try SharingKeychain.write(JSONEncoder().encode(newSession), to: sessionKey)
         session = newSession
     }
 
@@ -854,7 +903,9 @@ final class WalkSharing: ObservableObject {
         let message: String
         switch cause as? SharingError {
         case .missingKey: message = AppLanguage.text("Brakuje klucza grupy. Zeskanuj nowy kod z urządzenia opiekuna.")
-        case .invalidSession: message = AppLanguage.text("Zaloguj się ponownie tym samym kontem Apple.")
+        case .invalidSession:
+            message = AppLanguage.text(isReviewAccount ? "Zaloguj się ponownie do konta demonstracyjnego."
+                                        : "Zaloguj się ponownie tym samym kontem Apple.")
         case .denied: message = AppLanguage.text("Operacja wymaga dostępu do tego konta lub grupy.")
         default: message = AppLanguage.text("Synchronizacja spacerów jest niedostępna. Spróbujemy ponownie.")
         }
@@ -877,7 +928,8 @@ final class WalkSharing: ObservableObject {
             SharingKeychain.erase("pending-dog-\(account)")
             removeAdminKey()
         }
-        SharingKeychain.erase("session")
+        SharingKeychain.erase(productionSessionKey)
+        SharingKeychain.erase(reviewSessionKey)
         session = nil
         syncError = nil
         state = nil

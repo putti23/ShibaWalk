@@ -72,6 +72,7 @@ struct Journal {
     func endAccountReset() throws { try remove(at: accountResetURL) }
 
     private var sharingURL: URL { directory.appendingPathComponent("sharing.json") }
+    var hasSharingState: Bool { FileManager.default.fileExists(atPath: sharingURL.path) }
 
     func loadSharingState<T: Decodable>(_ type: T.Type) throws -> T {
         try read(type, from: sharingURL)

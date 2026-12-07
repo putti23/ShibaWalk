@@ -159,6 +159,36 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
     }
 
     var hasPedometer: Bool { CMPedometer.isStepCountingAvailable() }
+    var canAddReviewWalk: Bool { sharing.isReviewAccount && sharing.launchAuthorized && localWalks.isEmpty }
+
+    func addReviewWalk() {
+        guard canAddReviewWalk else { return }
+        let ended = Date()
+        let coordinates = [
+            Coordinate(latitude: 50.0550, longitude: 19.9216),
+            Coordinate(latitude: 50.0563, longitude: 19.9180),
+            Coordinate(latitude: 50.0578, longitude: 19.9164),
+            Coordinate(latitude: 50.0592, longitude: 19.9132),
+            Coordinate(latitude: 50.0607, longitude: 19.9125)
+        ]
+        let started = ended.addingTimeInterval(-8 * 60)
+        var points: [RoutePoint] = []
+        for (index, point) in coordinates.enumerated() {
+            let distance = points.last.map { $0.distance + point.distance(to: $0.coordinate) } ?? 0
+            points.append(RoutePoint(date: started.addingTimeInterval(Double(index) * 120),
+                                     coordinate: point, altitude: nil, accuracy: 5, distance: distance))
+        }
+        let walk = Walk(id: UUID(), kind: .walk, started: started, ended: ended, points: points,
+                        uploadMinimumMinutes: Walk.defaultMinimumUploadMinutes, sharingAssignment: sharing.assignment())
+        do {
+            try journal.save(walk)
+            localWalks.insert(walk, at: 0)
+            sharing.kick()
+        } catch {
+            notice = AppLanguage.text("Nie udało się dodać przykładowego spaceru.")
+        }
+    }
+
     var hasAppleFitness: Bool { appleFitness.isAvailable }
     var hasHeartRate: Bool { heartRate.isAvailable }
     var isLocationAllowed: Bool { locationStatus == .authorizedAlways || locationStatus == .authorizedWhenInUse }

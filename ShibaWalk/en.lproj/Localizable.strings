@@ -72,6 +72,17 @@
 "Przesuń mapę, aby ustawić środek pod znacznikiem." = "Move the map to place the center beneath the marker.";
 "Zapisz" = "Save";
 "Anuluj" = "Cancel";
+"Demo dla recenzenta Apple" = "App Review demo";
+"Adres e-mail" = "Email address";
+"Hasło" = "Password";
+"Zaloguj do demo" = "Sign in to demo";
+"Sprawdź dane logowania do konta demonstracyjnego." = "Check your demo account credentials.";
+"Aby otworzyć demo, użyj iPhone’a bez danych ShibaWalk." = "Open the demo on an iPhone without ShibaWalk data.";
+"Zaloguj się ponownie do konta demonstracyjnego." = "Sign in to the demo account again.";
+"Wyloguj z demo" = "Sign out of demo";
+"Wyczyścić dane demo na tym iPhonie?" = "Clear demo data on this iPhone?";
+"Dodaj przykładowy spacer" = "Add a sample walk";
+"Nie udało się dodać przykładowego spaceru." = "The sample walk could not be added.";
 "Odrzucić nagranie?" = "Discard recording?";
 "Odrzuć nagranie" = "Discard recording";
 "Kontynuuj nagrywanie" = "Keep recording";
