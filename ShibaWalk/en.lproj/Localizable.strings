@@ -358,3 +358,8 @@
 
 "Pokaż zdjęcia (%lld)" = "Show photos (%lld)";
 "Nie udało się odczytać zdjęć." = "Could not load photos.";
+"Wyczyścić dane ShibaWalk na tym iPhonie?" = "Clear ShibaWalk data on this iPhone?";
+"Wyczyść dane na tym iPhonie" = "Clear data on this iPhone";
+"Spacery, nagranie w toku, ustawienia i połączenie ze Stravą zostaną usunięte z tego iPhone’a. Konto i dane w chmurze pozostaną dostępne." = "Walks, any ongoing recording, settings and the Strava connection will be removed from this iPhone. The account and cloud data will remain available.";
+"Na tym iPhonie są dane innego konta ShibaWalk." = "This iPhone has data from a different ShibaWalk account.";
+"Potwierdź kontem Apple usunięcie profilu, treści i spacerów z ShibaWalk oraz zapisów z tego iPhone’a. Kopie w Stravie i Apple Fitness pozostaną dostępne." = "Confirm with Apple to delete your ShibaWalk profile, content and walks, including recordings on this iPhone. Copies in Strava and Apple Fitness will remain available.";

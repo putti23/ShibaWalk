@@ -31,7 +31,7 @@ Search uses the map center or a rounded phone location. In My publications you c
 
 ## Deletion, withdrawal and your rights
 
-Turn off walk sharing in Settings to stop new uploads. You can delete your own shared walk in its details, or remove your profile and cloud walks with “Delete account and cloud data.” Caregivers receive deletions when they sync. A deletion marker prevents the same walk from being uploaded again. You can delete walks recorded on this iPhone separately. Shared data stays in the group until you delete it or delete your account. Backups expire under the provider’s retention rules.
+Turn off walk sharing in Settings to stop new uploads. You can delete your own shared walk in its details, or remove your profile and cloud walks with “Delete account and cloud data.” Caregivers receive deletions when they sync. A deletion marker prevents the same walk from being uploaded again. Deleting the account also clears local ShibaWalk recordings and settings on this iPhone. You can also delete individual walks. Shared data stays in the group until you delete it or delete your account. Backups expire under the provider’s retention rules.
 
 Delete all your activity through your ShibaWalk account settings. This removes your completed walks on your iPhone and in the cloud, public routes, reviews, photos and ratings. Your account stays available. Manage copies exported to Strava or Apple Fitness in those services.
 

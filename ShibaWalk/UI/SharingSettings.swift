@@ -166,7 +166,7 @@ private struct SharingAuthorization: View {
         NavigationStack {
             Form {
                 if deleting {
-                    Text(AppLanguage.text("Potwierdź kontem Apple usunięcie Twojego profilu i wszystkich Twoich spacerów z chmury. Spacery zapisane na tym iPhonie pozostaną w dzienniku."))
+                    Text(AppLanguage.text("Potwierdź kontem Apple usunięcie profilu, treści i spacerów z ShibaWalk oraz zapisów z tego iPhone’a. Kopie w Stravie i Apple Fitness pozostaną dostępne."))
                 } else {
                     Section {
                         if !updatingTerms {

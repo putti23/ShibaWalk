@@ -89,8 +89,8 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
             ?? Walk.defaultMinimumUploadMinutes
         super.init()
         do {
-            localWalks = try journal.recent()
-            if let draft = try journal.draft() {
+            localWalks = sharing.accountResetPending ? [] : try journal.recent()
+            if !sharing.accountResetPending, let draft = try journal.draft() {
                 if walks.contains(where: { $0.id == draft.id }) {
                     try journal.removeDraft()
                 } else {
@@ -100,9 +100,10 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
         } catch {
             notice = AppLanguage.text("Nie udało się odczytać dziennika aktywności.")
         }
-        events = (try? journal.events()) ?? []
+        events = sharing.accountResetPending ? [] : (try? journal.events()) ?? []
         stravaConnected = strava.connected
         sharingObservation = sharing.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }
+        sharing.localJournal = { [weak self] in self?.localWalks ?? [] }
         sharing.onLocalRemoval = { [weak self] id in
             try self?.journal.removeWalk(id)
             self?.localWalks.removeAll { $0.id == id }
@@ -123,19 +124,38 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
                 localWalks.removeAll { $0.id == walk.id }
             }
         }
-        sharing.onAccountRemoval = { [weak self] account in
+        sharing.onAccountRemoval = { [weak self] in
             guard let self else { return }
-            for var walk in localWalks where walk.sharingAssignment?.author == account {
-                if sharing.pendingDelete(walk.id) {
-                    try journal.removeWalk(walk.id)
-                    localWalks.removeAll { $0.id == walk.id }
-                } else {
-                    walk.sharingAssignment = nil
-                    try journal.save(walk)
-                    if let index = localWalks.firstIndex(where: { $0.id == walk.id }) { localWalks[index] = walk }
-                }
-            }
+            try await clearLocalAccount()
         }
+    }
+
+    private func clearLocalAccount() async throws {
+        let upload = syncTask
+        let poll = pollTask
+        let fitness = fitnessTask
+        upload?.cancel()
+        poll?.cancel()
+        fitness?.cancel()
+        await upload?.value
+        await poll?.value
+        await fitness?.value
+        guard !changingStrava else { throw SharingError.unavailable }
+        try strava.disconnect()
+        stravaConnected = false
+        try journal.clearLocalAccountData()
+        localWalks = []
+        events = []
+        notice = nil
+        lastLocation = nil
+        settings = DetectionSettings()
+        minimumUploadMinutes = Walk.defaultMinimumUploadMinutes
+        fitnessEnabled = false
+        fitnessError = false
+        for key in [Self.preferencesKey, Self.fitnessKey, Self.minimumUploadKey, "discoveryBlockedAuthors"] {
+            UserDefaults.standard.removeObject(forKey: key)
+        }
+        endRecording()
     }
 
     var hasPedometer: Bool { CMPedometer.isStepCountingAvailable() }
@@ -319,7 +339,7 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
     }
 
     func exportFitnessQueue(only: UUID? = nil) {
-        guard fitnessEnabled || only != nil, hasAppleFitness, fitnessTask == nil else { return }
+        guard !sharing.accountResetPending, fitnessEnabled || only != nil, hasAppleFitness, fitnessTask == nil else { return }
         let queue = localWalks.filter {
             $0.fitnessExport?.needsExport == true && !sharing.pendingDelete($0.id) && (only == nil || only == $0.id)
         }
@@ -945,7 +965,7 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
     }
 
     private func syncAvailable(only: UUID? = nil, includingFailed: Bool = false) {
-        guard stravaConnected else { return }
+        guard !sharing.accountResetPending, stravaConnected else { return }
         guard syncTask == nil, !changingStrava else { return }
         let queue = localWalks.filter { walk in
             guard !sharing.pendingDelete(walk.id), walk.canSync else { return false }

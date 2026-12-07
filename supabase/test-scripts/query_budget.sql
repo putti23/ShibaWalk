@@ -85,11 +85,36 @@ begin
   end;
 end;
 $$;
+do $$
+declare
+  dog constant uuid := '10000000-0000-4000-8000-000000000001';
+  fresh constant uuid := '40000000-0000-4000-8000-000000000011';
+  old constant uuid := '40000000-0000-4000-8000-000000000012';
+  first_page jsonb;
+  next_page jsonb;
+  start_revision bigint;
+begin
+  start_revision := (public.sharing_walks_history(dog)->>'head')::bigint;
+  perform public.sharing_put_walk(dog, fresh, repeat('a',5500000),100,100,now()+interval '1 hour',now()+interval '2 hours');
+  perform public.sharing_put_walk(dog, old, repeat('b',5500000),100,100,now()-interval '2 days',now()-interval '1 day');
+  first_page := public.sharing_walks_history(dog);
+  next_page := public.sharing_walks_history(dog, (first_page->'older'->>'time')::timestamptz, (first_page->'older'->>'id')::uuid);
+  if first_page->'rows'->0->>'id' is distinct from fresh::text
+    or exists (select 1 from jsonb_array_elements(first_page->'rows') r where r->>'id' = old::text)
+    or jsonb_array_length(first_page->'rows') <> 5 or jsonb_array_length(next_page->'rows') <> 5 then
+    raise exception 'history is ordered by import or revision instead of workout date';
+  end if;
+  if (select count(*) from public.sharing_walks(dog, start_revision)) <> 1
+    or (select count(*) from public.sharing_walks(dog, start_revision+1)) <> 1 then
+    raise exception 'response byte cap dropped a change or returned an oversized page';
+  end if;
+end;
+$$;
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000002',true);
 do $$
 begin
   begin
-    perform public.sharing_walks_page('10000000-0000-4000-8000-000000000001');
+    perform public.sharing_walks_history('10000000-0000-4000-8000-000000000001');
     raise exception 'history cursor exposed another group';
   exception when insufficient_privilege then null;
   end;

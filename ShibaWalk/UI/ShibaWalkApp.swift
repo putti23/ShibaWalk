@@ -27,6 +27,7 @@ private struct AccountGate: View {
     @ObservedObject var store: WalkSharing
     @State private var acceptsTerms = false
     @State private var showsTerms = false
+    @State private var confirmsLocalReset = false
     @State private var nonce = ""
     @State private var signInError: String?
 
@@ -39,6 +40,15 @@ private struct AccountGate: View {
             }
         }
         .preferredColorScheme(store.launchAuthorized ? .light : .dark)
+        .task { await store.restoreLaunchSession() }
+        .confirmationDialog(AppLanguage.text("Wyczyścić dane ShibaWalk na tym iPhonie?"),
+                            isPresented: $confirmsLocalReset, titleVisibility: .visible) {
+            Button(AppLanguage.text("Wyczyść dane na tym iPhonie"), role: .destructive) {
+                Task { await store.resetLocalAccount() }
+            }
+        } message: {
+            Text(AppLanguage.text("Spacery, nagranie w toku, ustawienia i połączenie ze Stravą zostaną usunięte z tego iPhone’a. Konto i dane w chmurze pozostaną dostępne."))
+        }
         .onChange(of: store.launchAuthorized) { _, authorized in
             if authorized { model.becameActive() }
         }
@@ -100,6 +110,11 @@ private struct AccountGate: View {
                 }
                 if !store.available {
                     Text(AppLanguage.text("Logowanie jest niedostępne w tej wersji.")).font(.footnote)
+                }
+                if store.canResetLocalAccount {
+                    Button(AppLanguage.text("Wyczyść dane na tym iPhonie")) { confirmsLocalReset = true }
+                        .font(.footnote.weight(.semibold))
+                        .disabled(store.busy)
                 }
                 if store.busy { ProgressView().tint(.white).frame(maxWidth: .infinity) }
                 SignInWithAppleButton(.signIn) { request in

@@ -31,7 +31,7 @@ Wyszukiwanie używa współrzędnych środka mapy albo zaokrąglonego położeni
 
 ## Usuwanie, wycofanie zgody i Twoje prawa
 
-W ustawieniach możesz wyłączyć współdzielenie, aby zatrzymać kolejne przesyłanie. Własny spacer możesz usunąć z grupy w jego szczegółach, a profil i swoje trasy w chmurze za pomocą opcji „Usuń konto i dane z chmury”. Usunięcie spaceru jest przekazywane opiekunom przy synchronizacji. Znacznik usunięcia zapobiega ponownemu wgraniu usuniętego zapisu. Spacery zapisane na tym iPhonie możesz usuwać osobno. Dane udostępnione pozostają w grupie do ich usunięcia lub usunięcia konta, a kopie zapasowe wygasają według zasad dostawcy.
+W ustawieniach możesz wyłączyć współdzielenie, aby zatrzymać kolejne przesyłanie. Własny spacer możesz usunąć z grupy w jego szczegółach, a profil i swoje trasy w chmurze za pomocą opcji „Usuń konto i dane z chmury”. Usunięcie spaceru jest przekazywane opiekunom przy synchronizacji. Znacznik usunięcia zapobiega ponownemu wgraniu usuniętego zapisu. Usunięcie konta kasuje również miejscowe zapisy i ustawienia ShibaWalk na tym iPhonie. Własne spacery możesz także usuwać osobno. Dane udostępnione pozostają w grupie do ich usunięcia lub usunięcia konta, a kopie zapasowe wygasają według zasad dostawcy.
 
 Możesz usunąć wszystkie swoje aktywności z ShibaWalk w ustawieniach konta. Usunięcie obejmuje Twoje zakończone spacery na iPhonie i w chmurze, publiczne trasy, opinie, zdjęcia i oceny. Konto pozostaje dostępne. Kopiami wyeksportowanymi do Stravy lub Apple Fitness zarządzasz w tych usługach.
 

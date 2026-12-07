@@ -49,6 +49,28 @@ struct Journal {
         try remove(at: walkURL(id))
     }
 
+    private var accountResetURL: URL { directory.appendingPathComponent("account-reset") }
+
+    var accountResetPending: Bool { FileManager.default.fileExists(atPath: accountResetURL.path) }
+
+    var accountResetRemovesSyncedKeys: Bool { (try? Data(contentsOf: accountResetURL).first) == 1 }
+
+    func beginAccountReset(removesSyncedKeys: Bool = false) throws {
+        try prepare()
+        try Data([removesSyncedKeys ? 1 : 0]).write(to: accountResetURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+    }
+
+    func clearLocalAccountData() throws {
+        let files = try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
+        for file in files where file.lastPathComponent.hasPrefix("walk-") && file.pathExtension == "json" {
+            try remove(at: file)
+        }
+        try removeDraft()
+        try remove(at: logURL)
+    }
+
+    func endAccountReset() throws { try remove(at: accountResetURL) }
+
     private var sharingURL: URL { directory.appendingPathComponent("sharing.json") }
 
     func loadSharingState<T: Decodable>(_ type: T.Type) throws -> T {
