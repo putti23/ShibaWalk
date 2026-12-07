@@ -110,6 +110,31 @@ begin
   end if;
 end;
 $$;
+-- Simulate one legacy row accepted before ciphertext validation was tightened.
+reset role;
+insert into walk_sharing.walks(id, dog_id, author, ciphertext, elapsed_seconds, distance_meters)
+values ('40000000-0000-4000-8000-000000000013','10000000-0000-4000-8000-000000000001',
+  '00000000-0000-4000-8000-000000000001', repeat('ą',5500000),100,100);
+set local role authenticated;
+do $$
+declare
+  dog constant uuid := '10000000-0000-4000-8000-000000000001';
+  old constant uuid := '40000000-0000-4000-8000-000000000013';
+  after_legacy bigint;
+begin
+  after_legacy := (public.sharing_walks_history(dog)->>'head')::bigint;
+  perform public.sharing_put_walk(dog, gen_random_uuid(), repeat('z',40), 200, 300);
+  if (select count(*) from public.sharing_walks(dog, after_legacy-1)) <> 2
+    or not exists (select 1 from public.sharing_walks(dog, after_legacy-1) where id = old and ciphertext is null) then
+    raise exception 'malformed legacy ciphertext stalled the cursor or escaped the response bound';
+  end if;
+  begin
+    perform public.sharing_put_walk(dog, gen_random_uuid(), repeat('ą',40), 200, 300);
+    raise exception 'non-Base64 ciphertext was accepted';
+  exception when invalid_parameter_value then null;
+  end;
+end;
+$$;
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000002',true);
 do $$
 begin

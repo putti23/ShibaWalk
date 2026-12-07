@@ -442,7 +442,7 @@ final class WalkSharing: ObservableObject {
 
     func runInBackground(_ task: BGAppRefreshTask) {
         schedule()
-        guard !busy, enabled || state?.deletions.isEmpty == false else {
+        guard !journal.accountResetPending, !busy, enabled || state?.deletions.isEmpty == false else {
             task.setTaskCompleted(success: !busy)
             return
         }
@@ -516,7 +516,7 @@ final class WalkSharing: ObservableObject {
     }
 
     private func synchronize() async throws {
-        guard let api, let account = state?.account else { return }
+        guard !journal.accountResetPending, let api, let account = state?.account else { return }
         let credentials = try await validSession()
         let syncState: SyncState = try await api.call("sync_state", credentials)
         try Task.checkCancellation()
