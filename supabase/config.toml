@@ -1,0 +1,5 @@
+project_id = "shibawalk"
+
+# The function verifies the actual user with Auth and independently verifies Apple authorization.
+[functions.delete-sharing-account]
+verify_jwt = false

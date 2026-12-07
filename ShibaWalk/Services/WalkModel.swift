@@ -16,7 +16,15 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
     @Published private(set) var current: Recording?
     @Published private(set) var recordingSteps: Int?
     @Published private(set) var events: [ActivityLogEntry] = []
-    @Published private(set) var walks: [Walk] = []
+    @Published private var localWalks: [Walk] = []
+    let sharing: WalkSharing
+    private var sharingObservation: AnyCancellable?
+
+    var walks: [Walk] {
+        let local = localWalks.filter { !sharing.pendingDelete($0.id) }
+        let localIDs = Set(local.map(\.id))
+        return (local + sharing.peers.filter { !localIDs.contains($0.id) }).sorted { $0.started > $1.started }
+    }
     @Published private(set) var lastLocation: CLLocation?
     @Published private(set) var locationStatus: CLAuthorizationStatus = .notDetermined
     @Published private(set) var motionStatus: CMAuthorizationStatus = .notDetermined
@@ -32,7 +40,7 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
     private let wifi = NWPathMonitor(requiredInterfaceType: .wifi)
     private var wifiConnected: Bool?
     private var lastStartBlock: String?
-    private let journal = Journal()
+    private let journal: Journal
     private let strava = Strava()
     private let heartRate = HeartRate()
     private let liveActivity = WalkLiveActivity()
@@ -61,6 +69,9 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
     private var backgroundTask: UIBackgroundTaskIdentifier = .invalid
 
     override init() {
+        let journal = Journal()
+        self.journal = journal
+        sharing = WalkSharing(journal: journal)
         let savedSettings = UserDefaults.standard.data(forKey: Self.preferencesKey)
         settings = savedSettings.flatMap { try? JSONDecoder().decode(DetectionSettings.self, from: $0) }
             ?? DetectionSettings()
@@ -69,7 +80,7 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
             ?? Walk.defaultMinimumUploadMinutes
         super.init()
         do {
-            walks = try journal.recent()
+            localWalks = try journal.recent()
             if let draft = try journal.draft() {
                 if walks.contains(where: { $0.id == draft.id }) {
                     try journal.removeDraft()
@@ -82,6 +93,24 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
         }
         events = (try? journal.events()) ?? []
         stravaConnected = strava.connected
+        sharingObservation = sharing.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }
+        sharing.onLocalRemoval = { [weak self] id in
+            try self?.journal.removeWalk(id)
+            self?.localWalks.removeAll { $0.id == id }
+        }
+        sharing.onAccountRemoval = { [weak self] account in
+            guard let self else { return }
+            for var walk in localWalks where walk.sharingAssignment?.author == account {
+                if sharing.pendingDelete(walk.id) {
+                    try journal.removeWalk(walk.id)
+                    localWalks.removeAll { $0.id == walk.id }
+                } else {
+                    walk.sharingAssignment = nil
+                    try journal.save(walk)
+                    if let index = localWalks.firstIndex(where: { $0.id == walk.id }) { localWalks[index] = walk }
+                }
+            }
+        }
     }
 
     var hasPedometer: Bool { CMPedometer.isStepCountingAvailable() }
@@ -121,7 +150,10 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
         applyTracking()
         connection.pathUpdateHandler = { [weak self] path in
             guard path.status == .satisfied else { return }
-            Task { @MainActor in self?.syncAvailable() }
+            Task { @MainActor in
+                self?.syncAvailable()
+                self?.sharing.kick()
+            }
         }
         connection.start(queue: DispatchQueue(label: "ShibaWalk.connectivity"))
         wifi.pathUpdateHandler = { [weak self] path in
@@ -141,10 +173,12 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
         updateLiveActivity()
         evaluateSteps()
         syncAvailable()
+        sharing.becameActive()
     }
 
     func becameInactive() {
         if let current { saveDraft(current) }
+        sharing.becameInactive()
     }
 
     func requestLocation(always: Bool) {
@@ -235,7 +269,8 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
             }
             return
         }
-        let draft = Recording(kind: kind, automatic: automatic)
+        var draft = Recording(kind: kind, automatic: automatic)
+        draft.sharingAssignment = sharing.assignment()
         do {
             try journal.save(draft)
         } catch {
@@ -254,15 +289,17 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
 
     func finish(at date: Date = Date(), reason: String = "Zakończono ręcznie.") {
         guard let draft = current else { return }
-        let walk = draft.finish(at: date, minimumUploadMinutes: minimumUploadMinutes,
-                                 stravaTitle: settings.stravaTitle(for: draft.kind))
+        var walk = draft.finish(at: date, minimumUploadMinutes: minimumUploadMinutes,
+                                stravaTitle: settings.stravaTitle(for: draft.kind))
+        if sharing.includes(draft.sharingAssignment) { walk.sharingAssignment = draft.sharingAssignment }
         do {
             try journal.save(walk)
         } catch {
             notice = AppLanguage.text("Nie udało się zapisać spaceru. Spróbuj zakończyć jeszcze raz.")
             return
         }
-        walks.insert(walk, at: 0)
+        localWalks.insert(walk, at: 0)
+        if walk.sharingAssignment != nil { sharing.kick() }
         do {
             try journal.removeDraft()
         } catch {
@@ -306,15 +343,19 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
         evaluateSteps()
     }
 
+    func canUseStrava(_ walk: Walk) -> Bool { localWalks.contains { $0.id == walk.id } }
+
     func deleteWalk(_ id: UUID) -> String? {
         guard !syncing.contains(id) else { return AppLanguage.text("Poczekaj na zakończenie synchronizacji i spróbuj ponownie.") }
-        guard walks.contains(where: { $0.id == id }) else { return nil }
+        guard let walk = walks.first(where: { $0.id == id }) else { return nil }
+        guard sharing.isOwn(walk) else { return AppLanguage.text("Możesz usunąć tylko własny spacer.") }
         do {
+            try sharing.markForDeletion(walk)
             try journal.removeWalk(id)
         } catch {
             return AppLanguage.text("Nie udało się usunąć aktywności z dziennika.")
         }
-        walks.removeAll { $0.id == id }
+        localWalks.removeAll { $0.id == id }
         return nil
     }
 
@@ -757,15 +798,18 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
     }
 
     private func save(_ walk: Walk) throws {
-        try journal.save(walk)
-        if let index = walks.firstIndex(where: { $0.id == walk.id }) { walks[index] = walk }
+        guard let index = localWalks.firstIndex(where: { $0.id == walk.id }) else { return }
+        var latest = walk
+        latest.sharingAssignment = localWalks[index].sharingAssignment
+        try journal.save(latest)
+        localWalks[index] = latest
     }
 
     private func syncAvailable(only: UUID? = nil, includingFailed: Bool = false) {
         guard stravaConnected else { return }
         guard syncTask == nil, !changingStrava else { return }
-        let queue = walks.filter { walk in
-            guard walk.canSync else { return false }
+        let queue = localWalks.filter { walk in
+            guard !sharing.pendingDelete(walk.id), walk.canSync else { return false }
             if let only { return walk.id == only }
             return walk.syncStatus != .failed || walk.retryOnConnection || includingFailed
         }
@@ -790,7 +834,7 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
                 syncing.remove(walk.id)
             }
             // Include a walk that finished while this batch was running.
-            if let newWalk = walks.first(where: { record in
+            if let newWalk = localWalks.first(where: { record in
                 record.canSync && record.syncStatus == .pending && !queue.contains(where: { $0.id == record.id })
             }), !Task.isCancelled {
                 let id = newWalk.id
@@ -800,7 +844,7 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
     }
 
     private func sync(_ original: Walk) async {
-        guard original.canSync else { return }
+        guard original.canSync, !sharing.pendingDelete(original.id) else { return }
         var walk = original
         do {
             guard let athlete = strava.athleteID else { throw Strava.Failure.disconnected }
@@ -860,11 +904,11 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
     private func schedulePolling() {
         pollTask?.cancel()
         guard UIApplication.shared.applicationState == .active,
-              walks.contains(where: { $0.canSync && $0.syncStatus == .processing }) else { return }
+              localWalks.contains(where: { $0.canSync && $0.syncStatus == .processing }) else { return }
         pollTask = Task {
             try? await Task.sleep(nanoseconds: 45_000_000_000)
             guard !Task.isCancelled, UIApplication.shared.applicationState == .active,
-                  let walk = walks.first(where: { $0.canSync && $0.syncStatus == .processing }) else { return }
+                  let walk = localWalks.first(where: { $0.canSync && $0.syncStatus == .processing }) else { return }
             syncAvailable(only: walk.id)
         }
     }

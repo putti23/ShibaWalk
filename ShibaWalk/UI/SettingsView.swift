@@ -14,6 +14,7 @@ struct SettingsView: View {
                 stopSettings
                 permissions
                 strava
+                SharingSettings(store: model.sharing)
                 heartRate
                 diagnostics
                 about

@@ -1,0 +1,592 @@
+import BackgroundTasks
+import Combine
+import CryptoKit
+import Foundation
+import UIKit
+
+@MainActor
+final class WalkSharing: ObservableObject {
+    static let refreshID = "pl.shibawalk.personal.sharing-refresh"
+    private static let consentVersion = 1
+
+    private struct Deletion: Codable {
+        let id: UUID
+        let assignment: WalkSharingAssignment
+    }
+
+    private struct State: Codable {
+        let account: UUID
+        var name: String
+        var enabled = false
+        var selectedDog: UUID?
+        var groups: [SharingGroup] = []
+        var uploaded: Set<UUID> = []
+        var deletions: [UUID: Deletion] = [:]
+    }
+
+    private struct Feed: Codable {
+        let account: UUID
+        let dog: UUID
+        var rows: [UUID: SharingRow] = [:]
+        var revision: Int64 = 0
+    }
+
+    @Published private var state: State?
+    @Published private(set) var peers: [Walk] = []
+    @Published private(set) var isAdmin = false
+    @Published private(set) var busy = false
+    @Published private(set) var error: String?
+    @Published private(set) var syncError: String?
+    @Published private(set) var lastSync: Date?
+
+    private let api = SharingConfiguration.fromBundle().map(SharingAPI.init)
+    private let journal: Journal
+    private var session: SharingSession?
+    private var refresh: Task<SharingSession, Error>?
+    private var syncTask: Task<Bool, Never>?
+    private var followUp = false
+    private var feed: Feed?
+    private var cache: [UUID: SharingRow] { feed?.rows ?? [:] }
+    private var lease = UIBackgroundTaskIdentifier.invalid
+    private var foregroundPoll: Task<Void, Never>?
+    private var active = false
+
+    var available: Bool { api != nil }
+    var enabled: Bool { state?.enabled == true && api != nil }
+    var name: String { state?.name ?? "" }
+    var groups: [SharingGroup] { state?.groups ?? [] }
+    var selectedDog: UUID? { state?.selectedDog }
+    var hasAccount: Bool { session != nil && state != nil }
+    var onLocalRemoval: ((UUID) throws -> Void)?
+    var onAccountRemoval: ((UUID) throws -> Void)?
+
+    init(journal: Journal) {
+        self.journal = journal
+        session = SharingKeychain.read("session").flatMap { try? JSONDecoder().decode(SharingSession.self, from: $0) }
+        let stored = try? journal.loadSharingState(State.self)
+        if let stored, stored.account == session?.user.id {
+            state = stored
+        }
+        restoreFeed()
+    }
+
+    func assignment() -> WalkSharingAssignment? {
+        guard enabled, let account = state?.account, let dog = selectedDog else { return nil }
+        return WalkSharingAssignment(dog: dog, author: account)
+    }
+
+    func includes(_ assignment: WalkSharingAssignment?) -> Bool {
+        guard enabled, let assignment else { return false }
+        return assignment.author == state?.account && groups.contains { $0.id == assignment.dog }
+    }
+
+    func isOwn(_ walk: Walk) -> Bool {
+        guard let assignment = walk.sharingAssignment else { return true }
+        return assignment.author == state?.account
+    }
+
+    func isUploaded(_ walk: Walk) -> Bool {
+        guard let assignment = walk.sharingAssignment else { return false }
+        return cache[walk.id] != nil || (assignment.author == state?.account && state?.uploaded.contains(walk.id) == true)
+    }
+
+    func caregiver(for walk: Walk) -> String {
+        if isOwn(walk) { return AppLanguage.text("Ty") }
+        return cache[walk.id]?.displayName ?? AppLanguage.text("Opiekun")
+    }
+
+    func report(_ message: String?) { error = message }
+
+    func enable(name: String, token: String, nonce: String) async {
+        guard let api else { return }
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard (1...60).contains(name.count) else { return }
+        await operation {
+            let newSession = try await api.signIn(token: token, nonce: nonce)
+            let account = newSession.user.id
+            if let state, state.account != account { throw SharingError.denied }
+            try storeSession(newSession)
+            var next = state ?? State(account: account, name: name)
+            next.name = name
+            try save(next)
+            try await api.change("profile", newSession, ["p_name": name, "p_consent_version": Self.consentVersion])
+            next.groups = try await api.call("groups", newSession)
+            if !next.groups.contains(where: \.personal) {
+                let pendingKey = "pending-dog-\(account)"
+                let allocation = SharingKeychain.read(pendingKey).flatMap {
+                    try? JSONDecoder().decode(PendingDog.self, from: $0)
+                }
+                let pending: PendingDog
+                if let allocation {
+                    pending = allocation
+                } else {
+                    let dog = UUID()
+                    let key = SharingCrypto.randomBytes()
+                    pending = PendingDog(id: dog, key: key,
+                                         envelope: try SharingCrypto.wrapForAdmin(key, dog: dog, publicKey: api.configuration.adminPublicKey))
+                    try SharingKeychain.write(JSONEncoder().encode(pending), to: pendingKey)
+                }
+                try storeGroupKey(pending.key, dog: pending.id, account: account)
+                do {
+                    try await api.change("create_dog", newSession, ["p_id": pending.id.uuidString, "p_admin_key": pending.envelope,
+                                  "p_key_hash": SharingCrypto.digest(pending.key.base64EncodedString())])
+                } catch {
+                    // Another device may already have created this account's private group.
+                    let groups: [SharingGroup] = try await api.call("groups", newSession)
+                    guard groups.contains(where: \.personal) else { throw error }
+                }
+                next.groups = try await api.call("groups", newSession)
+                SharingKeychain.erase(pendingKey)
+            }
+            next.selectedDog = next.groups.first(where: { $0.id == next.selectedDog })?.id ?? next.groups.first?.id
+            next.enabled = true
+            try save(next)
+            restoreFeed()
+        }
+    }
+
+    func pause() {
+        guard !busy, var next = state else { return }
+        next.enabled = false
+        do {
+            try save(next)
+            syncTask?.cancel()
+            foregroundPoll?.cancel()
+            foregroundPoll = nil
+            peers = []
+            feed = nil
+            syncError = nil
+            isAdmin = false
+            lastSync = nil
+            BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: Self.refreshID)
+            // An already requested deletion still needs to reach the cloud.
+            kick()
+        } catch { showSyncError() }
+    }
+
+    func deleteAccount(code: String, identityToken: String, nonce: String) async {
+        guard let api else { return }
+        await operation {
+            let credentials = try await validSession()
+            try await api.deleteAccount(code: code, identityToken: identityToken, nonce: nonce, session: credentials)
+            try? onAccountRemoval?(credentials.user.id)
+            clearAccount()
+        }
+    }
+
+    func choose(_ id: UUID) {
+        guard !busy, var next = state, id != selectedDog, groups.contains(where: { $0.id == id }) else { return }
+        next.selectedDog = id
+        do {
+            try save(next)
+            peers = []
+            feed = nil
+            kick()
+        } catch { showSyncError() }
+    }
+
+    func invite() async -> String? {
+        var result: String?
+        await operation {
+            guard let api, let assignment = assignment() else { throw SharingError.unavailable }
+            let key = try groupKey(assignment.dog, account: assignment.author)
+            let invite = SharingInvite(dog: assignment.dog, key: key)
+            let credentials = try await validSession()
+            try await api.change("invite", credentials,
+                                 ["p_dog": assignment.dog.uuidString, "p_token_hash": SharingCrypto.digest(invite.token)])
+            result = try invite.code()
+        }
+        return result
+    }
+
+    func join(_ code: String) async {
+        await operation(invalidInvite: true) {
+            guard let api, var next = state, enabled else { throw SharingError.unavailable }
+            let invite = try SharingInvite(code: code)
+            let credentials = try await validSession()
+            // Keep the key staged on this phone until membership is confirmed. An interrupted
+            // response can be recovered on the next sync without reusing the invitation.
+            let stage = stagedKeyName(invite.dog, account: credentials.user.id)
+            try SharingKeychain.write(invite.key, to: stage)
+            do {
+                try await api.change("join", credentials, ["p_dog": invite.dog.uuidString, "p_token": invite.token])
+            } catch {
+                let joined: [SharingGroup] = try await api.call("groups", credentials)
+                guard joined.contains(where: { $0.id == invite.dog && $0.keyHash == SharingCrypto.digest(invite.key.base64EncodedString()) }) else {
+                    SharingKeychain.erase(stage)
+                    throw error
+                }
+            }
+            next.groups = try await api.call("groups", credentials)
+            guard next.groups.contains(where: { $0.id == invite.dog && $0.keyHash == SharingCrypto.digest(invite.key.base64EncodedString()) }) else {
+                SharingKeychain.erase(stage)
+                throw SharingError.invalidInvite
+            }
+            try storeGroupKey(invite.key, dog: invite.dog, account: credentials.user.id)
+            SharingKeychain.erase(stage)
+            next.selectedDog = invite.dog
+            try save(next)
+            peers = []
+            feed = nil
+        }
+    }
+
+    func markForDeletion(_ walk: Walk) throws {
+        guard let assignment = walk.sharingAssignment else { return }
+        guard var next = state, assignment.author == next.account else { throw SharingError.denied }
+        next.deletions[walk.id] = Deletion(id: walk.id, assignment: assignment)
+        try save(next)
+        peers.removeAll { $0.id == walk.id }
+        kick()
+    }
+
+    func pendingDelete(_ id: UUID) -> Bool { state?.deletions[id] != nil }
+
+    func becameActive() {
+        active = true
+        startForegroundPoll()
+        kick()
+    }
+
+    func becameInactive() {
+        active = false
+        foregroundPoll?.cancel()
+        foregroundPoll = nil
+        schedule()
+    }
+
+    func kick() {
+        guard enabled || state?.deletions.isEmpty == false else { return }
+        schedule()
+        guard !busy else { return }
+        if syncTask != nil {
+            followUp = true
+            return
+        }
+        _ = startSync()
+    }
+
+    func runInBackground(_ task: BGAppRefreshTask) {
+        schedule()
+        guard !busy, enabled || state?.deletions.isEmpty == false else {
+            task.setTaskCompleted(success: !busy)
+            return
+        }
+        let work = syncTask ?? startSync()
+        task.expirationHandler = { work.cancel() }
+        Task { task.setTaskCompleted(success: await work.value) }
+    }
+
+    private func startForegroundPoll() {
+        guard active, enabled, foregroundPoll == nil else { return }
+        foregroundPoll = Task {
+            while !Task.isCancelled {
+                do { try await Task.sleep(for: .seconds(60)) }
+                catch { return }
+                kick()
+            }
+        }
+    }
+
+    private func schedule() {
+        guard api != nil, enabled || state?.deletions.isEmpty == false else { return }
+        let request = BGAppRefreshTaskRequest(identifier: Self.refreshID)
+        request.earliestBeginDate = Date(timeIntervalSinceNow: 15 * 60)
+        try? BGTaskScheduler.shared.submit(request)
+    }
+
+    private func startSync() -> Task<Bool, Never> {
+        lease = UIApplication.shared.beginBackgroundTask(withName: "ShibaWalk.WalkSharing") { [weak self] in
+            Task { @MainActor in
+                self?.syncTask?.cancel()
+                self?.endLease()
+            }
+        }
+        let task = Task {
+            defer {
+                syncTask = nil
+                endLease()
+                if followUp {
+                    followUp = false
+                    kick()
+                }
+            }
+            do {
+                try await synchronize()
+                try Task.checkCancellation()
+                lastSync = Date()
+                return true
+            } catch is CancellationError {
+                return false
+            } catch {
+                showSyncError()
+                return false
+            }
+        }
+        syncTask = task
+        return task
+    }
+
+    private func synchronize() async throws {
+        guard let api, let account = state?.account else { return }
+        let credentials = try await validSession()
+        for deletion in state?.deletions.values.map({ $0 }) ?? [] {
+            try Task.checkCancellation()
+            try await api.change("delete_walk", credentials,
+                                 ["p_dog": deletion.assignment.dog.uuidString, "p_id": deletion.id.uuidString])
+            try Task.checkCancellation()
+            try onLocalRemoval?(deletion.id)
+            if var current = feed, current.rows.removeValue(forKey: deletion.id) != nil {
+                try journal.saveSharingFeed(current)
+                feed = current
+            }
+            if var current = state {
+                current.deletions.removeValue(forKey: deletion.id)
+                current.uploaded.remove(deletion.id)
+                try save(current)
+            }
+        }
+        guard enabled else { return }
+        let currentGroups: [SharingGroup] = try await api.call("groups", credentials)
+        try Task.checkCancellation()
+        if var next = state, currentGroups != next.groups {
+            next.groups = currentGroups
+            if !currentGroups.contains(where: { $0.id == next.selectedDog }) {
+                next.selectedDog = currentGroups.first?.id
+                feed = nil
+                peers = []
+            }
+            try save(next)
+        }
+        isAdmin = try await api.call("is_admin", credentials)
+        let local = try journal.recent()
+        var uploadFailed = false
+        for walk in local {
+            try Task.checkCancellation()
+            guard let assignment = walk.sharingAssignment, includes(assignment),
+                  state?.uploaded.contains(walk.id) != true, !pendingDelete(walk.id) else { continue }
+            do {
+                let key = try groupKey(assignment.dog, account: account)
+                let ciphertext = try SharingCrypto.encrypt(walk, assignment: assignment, key: key)
+                let uploaded: Bool = try await api.call("put_walk", credentials,
+                    ["p_dog": assignment.dog.uuidString, "p_id": walk.id.uuidString, "p_ciphertext": ciphertext,
+                     "p_elapsed": max(0, min(31_557_600, walk.elapsed.rounded())),
+                     "p_distance": max(0, min(100_000_000, walk.distance.rounded()))])
+                try Task.checkCancellation()
+                if uploaded, var next = state, !pendingDelete(walk.id) {
+                    next.uploaded.insert(walk.id)
+                    try save(next)
+                } else if !uploaded {
+                    try onLocalRemoval?(walk.id)
+                }
+            } catch is CancellationError { throw CancellationError() }
+            catch { uploadFailed = true }
+        }
+        guard let dog = selectedDog else { return }
+        let key = try groupKey(dog, account: account)
+        var current = feed.flatMap { $0.dog == dog && $0.account == account ? $0 : nil } ?? Feed(account: account, dog: dog)
+        var changed = false
+        var count: Int
+        repeat {
+            try Task.checkCancellation()
+            let page: [SharingRow] = try await api.call("walks", credentials,
+                ["p_dog": dog.uuidString, "p_after": current.revision])
+            try Task.checkCancellation()
+            guard enabled, selectedDog == dog else { return }
+            for row in page {
+                if row.deleted {
+                    current.rows.removeValue(forKey: row.id)
+                    if local.contains(where: { $0.id == row.id && $0.sharingAssignment?.dog == dog }) {
+                        try onLocalRemoval?(row.id)
+                        if var next = state {
+                            next.uploaded.remove(row.id)
+                            try save(next)
+                        }
+                    }
+                } else {
+                    current.rows[row.id] = row
+                }
+                current.revision = row.revision
+            }
+            if !page.isEmpty {
+                // Commit each page so iOS can interrupt a catch-up without losing progress.
+                try journal.saveSharingFeed(current)
+                feed = current
+                changed = true
+            }
+            count = page.count
+        } while count == 10
+        if changed || feed == nil {
+            feed = current
+            let currentIDs = Set((try journal.recent()).map(\.id))
+            if rebuildPeers(excluding: currentIDs, key: key) { uploadFailed = true }
+        }
+        if uploadFailed { showSyncError() }
+        else { syncError = nil }
+    }
+
+    private func restoreFeed() {
+        guard enabled, let dog = selectedDog, let account = state?.account,
+              let stored = try? journal.loadSharingFeed(Feed.self), stored.dog == dog, stored.account == account,
+              let key = try? groupKey(dog, account: account) else { return }
+        feed = stored
+        let local = (try? journal.recent()) ?? []
+        if rebuildPeers(excluding: Set(local.map(\.id)), key: key) { showSyncError() }
+    }
+
+    @discardableResult
+    private func rebuildPeers(excluding localIDs: Set<UUID>, key: Data) -> Bool {
+        var downloaded: [Walk] = []
+        var failed = false
+        for row in cache.values where !localIDs.contains(row.id) && !pendingDelete(row.id) {
+            guard let ciphertext = row.ciphertext, let assignment = row.assignment else { continue }
+            do { downloaded.append(try SharingCrypto.decrypt(ciphertext, id: row.id, assignment: assignment, key: key)) }
+            catch { failed = true }
+        }
+        peers = downloaded
+        return failed
+    }
+
+    func adminStats() async throws -> SharingAdminStats {
+        guard isAdmin, let api else { throw SharingError.denied }
+        return try await api.call("admin_stats", validSession())
+    }
+
+    func adminWalks(before walk: SharingAdminWalk? = nil) async throws -> [SharingAdminWalk] {
+        guard isAdmin, let api else { throw SharingError.denied }
+        return try await api.call("admin_recent", validSession(),
+            ["p_before": walk?.uploadedAt as Any? ?? NSNull(), "p_id": walk?.id.uuidString as Any? ?? NSNull()])
+    }
+
+    func adminRoute(_ id: UUID) async throws -> Walk {
+        guard isAdmin, let api, let account = state?.account,
+              let privateKey = SharingKeychain.read("admin-\(account)") else { throw SharingError.missingKey }
+        let rows: [SharingAdminRoute] = try await api.call("admin_route", validSession(), ["p_id": id.uuidString])
+        guard let row = rows.first else { throw SharingError.denied }
+        let key = try SharingCrypto.unwrapForAdmin(row.adminKeyEnvelope, dog: row.dogId, privateKey: privateKey)
+        let assignment = WalkSharingAssignment(dog: row.dogId, author: row.author)
+        return try SharingCrypto.decrypt(row.ciphertext, id: row.id, assignment: assignment, key: key)
+    }
+
+    func loadAdminKey(_ encoded: String) throws {
+        guard isAdmin, let api, let account = state?.account,
+              let key = Data(base64Encoded: encoded.trimmingCharacters(in: .whitespacesAndNewlines)),
+              let privateKey = try? Curve25519.KeyAgreement.PrivateKey(rawRepresentation: key),
+              privateKey.publicKey.rawRepresentation == api.configuration.adminPublicKey else { throw SharingError.missingKey }
+        try SharingKeychain.write(key, to: "admin-\(account)")
+    }
+
+    func removeAdminKey() {
+        guard let account = state?.account else { return }
+        SharingKeychain.erase("admin-\(account)")
+    }
+
+    private struct PendingDog: Codable {
+        let id: UUID
+        let key: Data
+        let envelope: String
+    }
+
+    private func groupKeyName(_ dog: UUID, account: UUID) -> String { "key-\(account)-\(dog)" }
+    private func stagedKeyName(_ dog: UUID, account: UUID) -> String { "stage-\(account)-\(dog)" }
+
+    private func storeGroupKey(_ data: Data, dog: UUID, account: UUID) throws {
+        let name = groupKeyName(dog, account: account)
+        try SharingKeychain.write(data, to: name, sync: true)
+    }
+
+    private func groupKey(_ dog: UUID, account: UUID) throws -> Data {
+        let hash = groups.first(where: { $0.id == dog })?.keyHash
+        let name = groupKeyName(dog, account: account)
+        if let key = SharingKeychain.read(name, sync: true),
+           SharingCrypto.digest(key.base64EncodedString()) == hash { return key }
+        let stage = stagedKeyName(dog, account: account)
+        if let key = SharingKeychain.read(stage), SharingCrypto.digest(key.base64EncodedString()) == hash {
+            try storeGroupKey(key, dog: dog, account: account)
+            SharingKeychain.erase(stage)
+            return key
+        }
+        throw SharingError.missingKey
+    }
+
+    private func validSession() async throws -> SharingSession {
+        guard let api, let current = session else { throw SharingError.invalidSession }
+        if current.expiresAt > Date().timeIntervalSince1970 + 60 { return current }
+        if let refresh { return try await refresh.value }
+        let task = Task { try await api.refresh(current) }
+        refresh = task
+        defer { refresh = nil }
+        let renewed = try await task.value
+        try storeSession(renewed)
+        return renewed
+    }
+
+    private func storeSession(_ newSession: SharingSession) throws {
+        try SharingKeychain.write(JSONEncoder().encode(newSession), to: "session")
+        session = newSession
+    }
+
+    private func save(_ next: State) throws {
+        try journal.saveSharingState(next)
+        state = next
+    }
+
+    private func operation(invalidInvite: Bool = false, _ work: () async throws -> Void) async {
+        guard !busy else { return }
+        busy = true
+        defer {
+            busy = false
+            startForegroundPoll()
+            kick()
+        }
+        error = nil
+        let pending = syncTask
+        pending?.cancel()
+        _ = await pending?.value
+        do { try await work() }
+        catch {
+            if invalidInvite { self.error = AppLanguage.text("Nie udało się dołączyć. Sprawdź połączenie lub poproś o nowy kod QR.") }
+            else { showSyncError(error, operation: true) }
+        }
+    }
+
+    private func showSyncError(_ cause: Error? = nil, operation: Bool = false) {
+        let message: String
+        switch cause as? SharingError {
+        case .missingKey: message = AppLanguage.text("Brakuje klucza grupy. Zeskanuj nowy kod z urządzenia opiekuna.")
+        case .invalidSession: message = AppLanguage.text("Zaloguj się ponownie tym samym kontem Apple.")
+        case .denied: message = AppLanguage.text("Operacja wymaga dostępu do tego konta lub grupy.")
+        default: message = AppLanguage.text("Synchronizacja spacerów jest niedostępna. Spróbujemy ponownie.")
+        }
+        if operation { error = message }
+        else { syncError = message }
+    }
+
+    private func endLease() {
+        guard lease != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(lease)
+        lease = .invalid
+    }
+
+    private func clearAccount() {
+        if let account = state?.account {
+            for group in groups {
+                SharingKeychain.erase(groupKeyName(group.id, account: account), sync: true)
+                SharingKeychain.erase(stagedKeyName(group.id, account: account))
+            }
+            SharingKeychain.erase("pending-dog-\(account)")
+            removeAdminKey()
+        }
+        SharingKeychain.erase("session")
+        session = nil
+        try? journal.clearSharingState()
+        try? journal.clearSharingFeed()
+        syncError = nil
+        state = nil
+        peers = []
+        feed = nil
+        isAdmin = false
+        lastSync = nil
+        BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: Self.refreshID)
+    }
+}

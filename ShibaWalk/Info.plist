@@ -17,9 +17,9 @@
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>1.3</string>
+	<string>1.4</string>
 	<key>CFBundleVersion</key>
-	<string>5</string>
+	<string>6</string>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>
@@ -43,8 +43,18 @@
 	<string>Shiba Walk uses precise location to record your route and set your home and automatic start zones.</string>
 	<key>NSMotionUsageDescription</key>
 	<string>Step counts help Shiba Walk recognize when you start and stop walking.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Scan an invitation to join your dog's walking group.</string>
 	<key>UIBackgroundModes</key>
-	<array><string>location</string></array>
+	<array><string>location</string><string>fetch</string></array>
+	<key>BGTaskSchedulerPermittedIdentifiers</key>
+	<array><string>pl.shibawalk.personal.sharing-refresh</string></array>
+	<key>SharingURL</key>
+	<string>$(SHARING_URL)</string>
+	<key>SharingPublishableKey</key>
+	<string>$(SHARING_PUBLISHABLE_KEY)</string>
+	<key>SharingAdminPublicKey</key>
+	<string>$(SHARING_ADMIN_PUBLIC_KEY)</string>
 	<key>UILaunchScreen</key>
 	<dict/>
 	<key>UISupportedInterfaceOrientations</key>

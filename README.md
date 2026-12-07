@@ -46,3 +46,9 @@ W schemacie z HealthKit możesz w **Ustawienia → Zdrowie** zezwolić na odczyt
 1. Rozpocznij spacer przyciskiem **Start**, przejdź krótki odcinek i dotknij **Zakończ**. Otwórz wpis w dzienniku i sprawdź czas, dystans oraz mapę. Potwierdzenie wysyłki sprawdzisz po zapisaniu spaceru trwającego co najmniej tyle, ile wskazuje ustawiony próg.
 2. Włącz autostart, zablokuj ekran i przejdź odcinek wystarczający do przekroczenia progu. Po zatrzymaniu odczekaj pełne okno bezruchu, a potem sprawdź czas końca w dzienniku.
 3. Ustaw punkt domu, rozpocznij trasę, wyjdź poza promień i wejdź z powrotem. Przy braku sieci sprawdź przycisk **Ponów** po jej przywróceniu.
+
+## Współdzielenie spacerów
+
+W wersji 1.4 (6) ekran **Ustawienia → Współdzielenie spacerów** umożliwia zapis nowych spacerów w prywatnej grupie psa, zapraszanie opiekunów jednorazowym kodem QR oraz pobieranie historii grupy. Spacery są przypisane do autora, a pełne ślady GPS są szyfrowane przed wysłaniem. Wersja z konfiguracją Supabase udostępnia też panel statystyk i tras dla jednego administratora.
+
+[Wdrożenie Supabase, bezpieczeństwo i testy](supabase/README.md)

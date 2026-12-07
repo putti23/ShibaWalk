@@ -170,6 +170,7 @@ struct Recording: Codable {
     var outsideHome = false
     var pauses: [RecordingPause]?
     var pendingWiFiFinish: Bool?
+    var sharingAssignment: WalkSharingAssignment?
 
     init(id: UUID = UUID(), kind: ActivityKind, started: Date = Date(), automatic: Bool) {
         self.id = id
@@ -273,6 +274,7 @@ struct Walk: Codable, Identifiable {
     var athleteID: Int64?
     var syncMessage: String?
     var retryOnConnection: Bool = false
+    var sharingAssignment: WalkSharingAssignment?
 
     var intervals: [DateInterval] { recordingIntervals(from: started, until: ended, pauses: pauses ?? []) }
     var elapsed: TimeInterval { intervals.reduce(0) { $0 + $1.duration } }

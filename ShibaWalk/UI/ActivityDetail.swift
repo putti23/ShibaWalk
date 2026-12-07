@@ -16,7 +16,7 @@ struct ActivityDetail: View {
                     VStack(alignment: .leading, spacing: 18) {
                         summary(walk)
                         route(walk)
-                        deleteButton
+                        if model.sharing.isOwn(walk) { deleteButton }
                     }
                     .padding(22)
                     .frame(maxWidth: 570)
@@ -40,7 +40,9 @@ struct ActivityDetail: View {
             }
             Button(AppLanguage.text("Anuluj"), role: .cancel) {}
         } message: {
-            Text(AppLanguage.text("Trasa i jej dane zostaną usunięte z dziennika na tym iPhonie."))
+            let shared = model.walks.first { $0.id == walkID }?.sharingAssignment != nil
+            Text(AppLanguage.text(shared ? "Spacer zniknie u wszystkich opiekunów po synchronizacji."
+                                  : "Trasa i jej dane zostaną usunięte z dziennika na tym iPhonie."))
         }
         .alert(AppLanguage.text("Usuwanie aktywności"), isPresented: Binding(
             get: { deletionError != nil }, set: { if !$0 { deletionError = nil } }

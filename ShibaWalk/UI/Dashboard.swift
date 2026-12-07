@@ -424,17 +424,49 @@ private struct ActivityRow: View {
             .buttonStyle(.plain)
             .accessibilityHint(AppLanguage.text("Otwiera szczegóły i mapę trasy."))
 
+            HStack(spacing: 8) {
+                Label(model.sharing.caregiver(for: walk), systemImage: "person")
+                    .font(.caption)
+                    .foregroundStyle(TrailColor.muted)
+                if model.sharing.isUploaded(walk) {
+                    Image(systemName: "cylinder.split.1x2.fill")
+                        .foregroundStyle(.gray)
+                        .accessibilityLabel(AppLanguage.text("Zapisano w chmurze"))
+                }
+                if walk.syncStatus == .synced {
+                    if let id = walk.stravaID, let url = URL(string: "https://www.strava.com/activities/\(id)") {
+                        Link(destination: url) { stravaMark }
+                            .accessibilityLabel(AppLanguage.text("Otwórz aktywność w Strava"))
+                    } else {
+                        stravaMark.accessibilityLabel(AppLanguage.text("Wysłano do Strava"))
+                    }
+                }
+                Spacer(minLength: 0)
+            }
+            if model.canUseStrava(walk), walk.syncStatus != .synced {
+                stravaControls
+            }
+        }
+        .padding(13)
+        .background(TrailColor.paper, in: RoundedRectangle(cornerRadius: 18))
+        .overlay { RoundedRectangle(cornerRadius: 18).strokeBorder(TrailColor.border) }
+    }
+
+    private var stravaMark: some View {
+        StravaMark()
+            .fill(Color(red: 0.99, green: 0.30, blue: 0.01))
+            .frame(width: 14, height: 18)
+            .padding(.horizontal, 4)
+    }
+
+    private var stravaControls: some View {
+        VStack(alignment: .leading, spacing: 5) {
             HStack {
                 Label(status.0, systemImage: status.1)
                     .font(.system(.caption, weight: .semibold))
                     .foregroundStyle(status.2)
                 Spacer(minLength: 5)
-                if let id = walk.stravaID, let url = URL(string: "https://www.strava.com/activities/\(id)") {
-                    Link(destination: url) {
-                        Image(systemName: "arrow.up.right").frame(minWidth: 36, minHeight: 28)
-                    }
-                    .accessibilityLabel(AppLanguage.text("Otwórz aktywność w Strava"))
-                } else if walk.canSync && model.stravaConnected {
+                if walk.canSync && model.stravaConnected {
                     Button(walk.syncStatus == .processing ? AppLanguage.text("Sprawdź") : AppLanguage.text("Ponów")) { model.retry(walk.id) }
                         .font(.system(.footnote, weight: .bold))
                         .frame(minHeight: 28)
@@ -449,9 +481,25 @@ private struct ActivityRow: View {
                 Text(message).font(.caption).foregroundStyle(TrailColor.muted)
             }
         }
-        .padding(13)
-        .background(TrailColor.paper, in: RoundedRectangle(cornerRadius: 18))
-        .overlay { RoundedRectangle(cornerRadius: 18).strokeBorder(TrailColor.border) }
+    }
+}
+
+private struct StravaMark: Shape {
+    func path(in rect: CGRect) -> Path {
+        let w = rect.width
+        let h = rect.height
+        var path = Path()
+        path.move(to: CGPoint(x: 0.42 * w, y: 0))
+        path.addLines([CGPoint(x: 0, y: 0.62 * h), CGPoint(x: 0.23 * w, y: 0.62 * h),
+                       CGPoint(x: 0.42 * w, y: 0.31 * h), CGPoint(x: 0.61 * w, y: 0.62 * h),
+                       CGPoint(x: 0.84 * w, y: 0.62 * h)])
+        path.closeSubpath()
+        path.move(to: CGPoint(x: 0.47 * w, y: 0.62 * h))
+        path.addLines([CGPoint(x: 0.74 * w, y: h), CGPoint(x: w, y: 0.62 * h),
+                       CGPoint(x: 0.84 * w, y: 0.62 * h), CGPoint(x: 0.74 * w, y: 0.78 * h),
+                       CGPoint(x: 0.63 * w, y: 0.62 * h)])
+        path.closeSubpath()
+        return path
     }
 }
 

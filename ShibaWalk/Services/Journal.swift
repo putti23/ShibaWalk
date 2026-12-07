@@ -49,6 +49,34 @@ struct Journal {
         try remove(at: walkURL(id))
     }
 
+    private var sharingURL: URL { directory.appendingPathComponent("sharing.json") }
+
+    func loadSharingState<T: Decodable>(_ type: T.Type) throws -> T {
+        try read(type, from: sharingURL)
+    }
+
+    func saveSharingState<T: Encodable>(_ state: T) throws {
+        try write(state, to: sharingURL)
+    }
+
+    func clearSharingState() throws {
+        try remove(at: sharingURL)
+    }
+
+    private var sharingFeedURL: URL { directory.appendingPathComponent("sharing-feed.json") }
+
+    func loadSharingFeed<T: Decodable>(_ type: T.Type) throws -> T {
+        try read(type, from: sharingFeedURL)
+    }
+
+    func saveSharingFeed<T: Encodable>(_ feed: T) throws {
+        try write(feed, to: sharingFeedURL)
+    }
+
+    func clearSharingFeed() throws {
+        try remove(at: sharingFeedURL)
+    }
+
     private func walkURL(_ id: UUID) -> URL {
         directory.appendingPathComponent("walk-\(id.uuidString).json")
     }

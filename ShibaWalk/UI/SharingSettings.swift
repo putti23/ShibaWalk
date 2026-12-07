@@ -1,0 +1,376 @@
+import AuthenticationServices
+import CoreImage.CIFilterBuiltins
+import MapKit
+import SwiftUI
+import UniformTypeIdentifiers
+import VisionKit
+
+struct SharingSettings: View {
+    @ObservedObject var store: WalkSharing
+    @State private var setup = false
+    @State private var deleting = false
+    @State private var scanning = false
+    @State private var invite: String?
+
+    var body: some View {
+        Section {
+            Toggle(AppLanguage.text("Współdzielenie spacerów"), isOn: Binding(get: { store.enabled }, set: { enabled in
+                if enabled { setup = true }
+                else { store.pause() }
+            }))
+            .disabled(!store.available || store.busy)
+            if !store.available {
+                Text(AppLanguage.text("Współdzielenie jest niedostępne w tej wersji."))
+                    .foregroundStyle(.secondary)
+            }
+            if store.enabled {
+                LabeledContent(AppLanguage.text("Nazwa opiekuna"), value: store.name)
+                if store.groups.count > 1 {
+                    Picker(AppLanguage.text("Grupa spacerów"), selection: Binding(
+                        get: { store.selectedDog }, set: { if let id = $0 { store.choose(id) } }
+                    )) {
+                        ForEach(Array(store.groups.enumerated()), id: \.element.id) { index, group in
+                            Text(group.personal ? AppLanguage.text("Moja grupa")
+                                 : AppLanguage.text("Grupa opiekuna %lld", index))
+                                .tag(Optional(group.id))
+                        }
+                    }
+                    .disabled(store.busy)
+                }
+                Button(AppLanguage.text("Zaproś nowego opiekuna")) {
+                    Task { invite = await store.invite() }
+                }
+                .disabled(store.busy)
+                Button(AppLanguage.text("Dołącz do grupy opiekuna")) { scanning = true }
+                    .disabled(store.busy || !DataScannerViewController.isSupported)
+                if let lastSync = store.lastSync {
+                    LabeledContent(AppLanguage.text("Ostatnia synchronizacja"),
+                                   value: lastSync.formatted(.dateTime.day().month().hour().minute()))
+                }
+                if store.isAdmin {
+                    NavigationLink(AppLanguage.text("Panel administracyjny")) {
+                        SharingAdminView(store: store)
+                    }
+                }
+            }
+            if let error = store.error ?? store.syncError {
+                Text(error).font(.footnote).foregroundStyle(TrailColor.rust)
+                if store.enabled {
+                    Button(AppLanguage.text("Zaloguj ponownie")) { setup = true }
+                        .disabled(store.busy)
+                }
+            }
+            if store.hasAccount {
+                Button(AppLanguage.text("Usuń konto i dane z chmury"), role: .destructive) { deleting = true }
+                    .disabled(store.busy)
+            }
+            if store.busy { ProgressView() }
+        } header: {
+            Label(AppLanguage.text("Grupa opiekunów"), systemImage: "person.2")
+        } footer: {
+            Text(AppLanguage.text("Wyłączenie zatrzymuje synchronizację nowych spacerów. Już zapisane spacery możesz usunąć osobno lub usunąć konto i dane z chmury."))
+        }
+        .sheet(isPresented: $setup) { SharingAuthorization(store: store, deleting: false) }
+        .sheet(isPresented: $deleting) { SharingAuthorization(store: store, deleting: true) }
+        .sheet(isPresented: $scanning) {
+            NavigationStack {
+                if DataScannerViewController.isAvailable {
+                    SharingScanner { code in
+                        scanning = false
+                        Task { await store.join(code) }
+                    } failure: {
+                        scanning = false
+                        store.report(AppLanguage.text("Zezwól na dostęp do aparatu, aby zeskanować kod QR."))
+                    }
+                    .navigationTitle(AppLanguage.text("Zeskanuj kod QR"))
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button(AppLanguage.text("Anuluj")) { scanning = false }
+                        }
+                    }
+                } else {
+                    ContentUnavailableView(AppLanguage.text("Aparat niedostępny"), systemImage: "camera")
+                }
+            }
+        }
+        .sheet(isPresented: Binding(get: { invite != nil }, set: { if !$0 { invite = nil } })) {
+            if let invite { SharingQRCode(code: invite) }
+        }
+    }
+}
+
+private struct SharingAuthorization: View {
+    @ObservedObject var store: WalkSharing
+    let deleting: Bool
+    @Environment(\.dismiss) private var dismiss
+    @State private var name = ""
+    @State private var agreement = false
+    @State private var nonce = ""
+    @State private var error: String?
+
+    private var validName: Bool {
+        (1...60).contains(name.trimmingCharacters(in: .whitespacesAndNewlines).count)
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                if deleting {
+                    Text(AppLanguage.text("Potwierdź kontem Apple usunięcie Twojego profilu i wszystkich Twoich spacerów z chmury. Spacery zapisane na tym iPhonie pozostaną w dzienniku."))
+                } else {
+                    Section {
+                        TextField(AppLanguage.text("Nazwa opiekuna (wymagana)"), text: $name)
+                            .textContentType(.nickname)
+                        Text(AppLanguage.text("Nowe spacery, ich pełne trasy GPS i Twoja nazwa będą zapisywane w Supabase. Zaproszeni opiekunowie widzą spacery grupy. Administrator ShibaWalk może odczytać trasy i analizować statystyki."))
+                        Toggle(AppLanguage.text("Zgadzam się na zapis i udostępnianie opisane powyżej"), isOn: $agreement)
+                    }
+                }
+                SignInWithAppleButton(.continue) { request in
+                    nonce = SharingCrypto.randomBytes().map { String(format: "%02x", $0) }.joined()
+                    request.nonce = SharingCrypto.digest(nonce)
+                } onCompletion: { result in
+                    handle(result)
+                }
+                .frame(height: 48)
+                .disabled(store.busy || (!deleting && (!agreement || !validName)))
+                if store.busy { ProgressView() }
+                if let error = error ?? store.error {
+                    Text(error).font(.footnote).foregroundStyle(TrailColor.rust)
+                }
+            }
+            .navigationTitle(AppLanguage.text(deleting ? "Usuń konto" : "Współdzielenie spacerów"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(AppLanguage.text("Anuluj")) { dismiss() }.disabled(store.busy)
+                }
+            }
+            .onAppear {
+                name = store.name
+                store.report(nil)
+            }
+            .interactiveDismissDisabled(store.busy)
+        }
+    }
+
+    private func handle(_ result: Result<ASAuthorization, Error>) {
+        guard case let .success(authorization) = result,
+              let credential = authorization.credential as? ASAuthorizationAppleIDCredential,
+              let data = credential.identityToken,
+              let token = String(data: data, encoding: .utf8), !nonce.isEmpty else {
+            if case let .failure(failure as ASAuthorizationError) = result, failure.code == .canceled { return }
+            error = AppLanguage.text("Logowanie Apple nie powiodło się.")
+            return
+        }
+        error = nil
+        let nonce = nonce
+        Task {
+            if deleting {
+                guard let data = credential.authorizationCode, let code = String(data: data, encoding: .utf8) else {
+                    error = AppLanguage.text("Logowanie Apple nie powiodło się.")
+                    return
+                }
+                await store.deleteAccount(code: code, identityToken: token, nonce: nonce)
+            } else {
+                await store.enable(name: name, token: token, nonce: nonce)
+            }
+            if store.error == nil { dismiss() }
+        }
+    }
+}
+
+private struct SharingQRCode: View {
+    let code: String
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var phase
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 18) {
+                if let image = qrImage {
+                    Image(uiImage: image)
+                        .interpolation(.none)
+                        .resizable()
+                        .scaledToFit()
+                        .frame(maxWidth: 280)
+                        .padding(16)
+                        .background(.white, in: RoundedRectangle(cornerRadius: 16))
+                        .accessibilityLabel(AppLanguage.text("Kod zaproszenia"))
+                }
+                Text(AppLanguage.text("Pokaż kod wyłącznie osobie, którą zapraszasz. Kod jest jednorazowy i wygasa po 15 minutach."))
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+            }
+            .padding(24)
+            .navigationTitle(AppLanguage.text("Zaproś nowego opiekuna"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(AppLanguage.text("Gotowe")) { dismiss() }
+                }
+            }
+            .onChange(of: phase) { _, value in
+                if value == .background { dismiss() }
+            }
+        }
+    }
+
+    private var qrImage: UIImage? {
+        let filter = CIFilter.qrCodeGenerator()
+        filter.message = Data(code.utf8)
+        filter.correctionLevel = "M"
+        guard let output = filter.outputImage,
+              let image = CIContext().createCGImage(output, from: output.extent) else { return nil }
+        return UIImage(cgImage: image)
+    }
+}
+
+private struct SharingScanner: UIViewControllerRepresentable {
+    let scanned: (String) -> Void
+    let failure: () -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(scanned: scanned, failure: failure) }
+
+    func makeUIViewController(context: Context) -> DataScannerViewController {
+        let controller = DataScannerViewController(recognizedDataTypes: [.barcode(symbologies: [.qr])],
+                                                   qualityLevel: .balanced, isHighlightingEnabled: true)
+        controller.delegate = context.coordinator
+        do { try controller.startScanning() }
+        catch { DispatchQueue.main.async { failure() } }
+        return controller
+    }
+
+    func updateUIViewController(_ controller: DataScannerViewController, context: Context) {}
+
+    final class Coordinator: NSObject, DataScannerViewControllerDelegate {
+        let scanned: (String) -> Void
+        let failure: () -> Void
+        private var finished = false
+
+        init(scanned: @escaping (String) -> Void, failure: @escaping () -> Void) {
+            self.scanned = scanned
+            self.failure = failure
+        }
+
+        func dataScanner(_ controller: DataScannerViewController, didAdd addedItems: [RecognizedItem],
+                         allItems: [RecognizedItem]) {
+            guard !finished else { return }
+            for case let .barcode(barcode) in addedItems {
+                guard let code = barcode.payloadStringValue, code.hasPrefix("shibawalk-group:") else { continue }
+                finished = true
+                controller.stopScanning()
+                scanned(code)
+                return
+            }
+        }
+
+        func dataScanner(_ controller: DataScannerViewController, becameUnavailableWithError error: DataScannerViewController.ScanningUnavailable) {
+            if !finished { failure() }
+        }
+    }
+}
+
+private struct SharingAdminView: View {
+    @ObservedObject var store: WalkSharing
+    @State private var stats: SharingAdminStats?
+    @State private var walks: [SharingAdminWalk] = []
+    @State private var error: String?
+    @State private var importing = false
+    @State private var loading = false
+    @State private var more = false
+    @State private var route: Walk?
+
+    var body: some View {
+        List {
+            if let stats {
+                Section(AppLanguage.text("Statystyki wszystkich grup")) {
+                    statistic("Grupy", stats.groups)
+                    statistic("Grupy aktywne w ostatnich 7 dniach", stats.activeGroups)
+                    statistic("Grupy z co najmniej dwoma aktywnymi opiekunami", stats.sharedGroups)
+                    statistic("Spacery", stats.walks)
+                    statistic("Spacery w ostatnich 7 dniach", stats.recentWalks)
+                    LabeledContent(AppLanguage.text("Dystans"), value: TrailFormat.kilometers(stats.distance) + " km")
+                    LabeledContent(AppLanguage.text("Średni czas"), value: TrailFormat.duration(stats.averageElapsed))
+                }
+            }
+            Section(AppLanguage.text("Klucz administracyjny")) {
+                Button(AppLanguage.text("Wczytaj klucz z pliku")) { importing = true }
+                Button(AppLanguage.text("Usuń klucz z tego iPhone’a"), role: .destructive) { store.removeAdminKey() }
+            }
+            Section(AppLanguage.text("Trasy spacerów")) {
+                ForEach(walks) { walk in
+                    Button {
+                        Task {
+                            do {
+                                error = nil
+                                route = try await store.adminRoute(walk.id)
+                            } catch {
+                                self.error = AppLanguage.text("Nie udało się otworzyć trasy. Sprawdź dostęp i klucz administracyjny.")
+                            }
+                        }
+                    } label: {
+                        VStack(alignment: .leading) {
+                            if let date = walk.uploaded { Text(date.formatted(.dateTime.day().month().year().hour().minute())) }
+                            Text(TrailFormat.kilometers(walk.distanceMeters) + " km · " + TrailFormat.duration(walk.elapsedSeconds))
+                                .font(.footnote).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                if more {
+                    Button(AppLanguage.text("Wczytaj starsze")) { Task { await reload(append: true) } }
+                        .disabled(loading)
+                }
+            }
+            if loading { ProgressView() }
+            if let error { Text(error).foregroundStyle(TrailColor.rust) }
+        }
+        .navigationTitle(AppLanguage.text("Panel administracyjny"))
+        .task { await reload() }
+        .refreshable { await reload() }
+        .fileImporter(isPresented: $importing, allowedContentTypes: [.plainText]) { result in
+            do {
+                let url = try result.get()
+                let accessible = url.startAccessingSecurityScopedResource()
+                defer { if accessible { url.stopAccessingSecurityScopedResource() } }
+                guard let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize, size < 1024 else {
+                    throw SharingError.missingKey
+                }
+                try store.loadAdminKey(String(contentsOf: url, encoding: .utf8))
+                error = nil
+            } catch {
+                self.error = AppLanguage.text("Nie udało się wczytać klucza administracyjnego.")
+            }
+        }
+        .sheet(item: $route) { walk in
+            NavigationStack {
+                LiveRouteMap(segments: walk.routeSegments, interaction: .all)
+                    .ignoresSafeArea(edges: .bottom)
+                    .navigationTitle(walk.started.formatted(.dateTime.day().month().year().hour().minute()))
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button(AppLanguage.text("Gotowe")) { route = nil }
+                        }
+                    }
+            }
+        }
+    }
+
+    private func statistic(_ label: String, _ value: Int) -> some View {
+        LabeledContent(AppLanguage.text(label), value: value.formatted())
+    }
+
+    private func reload(append: Bool = false) async {
+        guard !loading else { return }
+        loading = true
+        error = nil
+        defer { loading = false }
+        do {
+            if !append { stats = try await store.adminStats() }
+            let page = try await store.adminWalks(before: append ? walks.last : nil)
+            walks = append ? walks + page : page
+            more = page.count == 50
+        } catch {
+            self.error = AppLanguage.text("Nie udało się odczytać panelu administracyjnego.")
+        }
+    }
+}
