@@ -257,6 +257,12 @@ enum SyncStatus: String, Codable {
     case pending, processing, synced, failed
 }
 
+enum FitnessExport: String, Codable {
+    case pending, workoutSaved, saved, alreadyRecorded
+
+    var needsExport: Bool { self == .pending || self == .workoutSaved }
+}
+
 struct Walk: Codable, Identifiable {
     static let defaultMinimumUploadMinutes = 10
 
@@ -275,6 +281,7 @@ struct Walk: Codable, Identifiable {
     var syncMessage: String?
     var retryOnConnection: Bool = false
     var sharingAssignment: WalkSharingAssignment?
+    var fitnessExport: FitnessExport?
 
     var intervals: [DateInterval] { recordingIntervals(from: started, until: ended, pauses: pauses ?? []) }
     var elapsed: TimeInterval { intervals.reduce(0) { $0 + $1.duration } }

@@ -57,6 +57,8 @@ struct SharingRow: Codable, Identifiable {
     let ciphertext: String?
     let revision: Int64
     let deleted: Bool
+    let hidden: Bool?
+    let duplicate: Bool?
 
     var assignment: WalkSharingAssignment? {
         author.map { WalkSharingAssignment(dog: dogId, author: $0) }
@@ -74,7 +76,14 @@ struct SharingAdminStats: Decodable {
 }
 
 struct SharingAdminWalk: Decodable, Identifiable {
-    let id: UUID
+    var id: String { "\(dogId.uuidString)/\(walkId.uuidString)" }
+    let walkId: UUID
+    let dogId: UUID
+
+    enum CodingKeys: String, CodingKey {
+        case walkId = "id"
+        case dogId, uploadedAt, distanceMeters, elapsedSeconds
+    }
     let uploadedAt: String
     let distanceMeters: Double
     let elapsedSeconds: Double

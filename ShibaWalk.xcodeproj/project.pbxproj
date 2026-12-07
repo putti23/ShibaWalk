@@ -31,6 +31,7 @@
 		AA2B9D87EA934E5D8A05C215 /* SharingAPI.swift in Sources */ = {isa = PBXBuildFile; fileRef = E628CF975BAC4AF3AF56BAD9 /* SharingAPI.swift */; };
 		69FAF1A7702E439884C5742D /* WalkSharing.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7DC6BEE805D5405E9932B89C /* WalkSharing.swift */; };
 		3D63DEFC820C43D28BF713A5 /* SharingSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9560E46E31EE4D1CB741EDDE /* SharingSettings.swift */; };
+		E80043AD78464ACFB9BFEC9F /* AppleFitness.swift in Sources */ = {isa = PBXBuildFile; fileRef = A07C94003E324BAAA14323B2 /* AppleFitness.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -70,6 +71,7 @@
 		E628CF975BAC4AF3AF56BAD9 /* SharingAPI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SharingAPI.swift; path = Services/SharingAPI.swift; sourceTree = "<group>"; };
 		7DC6BEE805D5405E9932B89C /* WalkSharing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = WalkSharing.swift; path = Services/WalkSharing.swift; sourceTree = "<group>"; };
 		9560E46E31EE4D1CB741EDDE /* SharingSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SharingSettings.swift; path = UI/SharingSettings.swift; sourceTree = "<group>"; };
+		A07C94003E324BAAA14323B2 /* AppleFitness.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AppleFitness.swift; path = Services/AppleFitness.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -99,6 +101,7 @@
 				E628CF975BAC4AF3AF56BAD9 /* SharingAPI.swift */,
 				7DC6BEE805D5405E9932B89C /* WalkSharing.swift */,
 				9560E46E31EE4D1CB741EDDE /* SharingSettings.swift */,
+				A07C94003E324BAAA14323B2 /* AppleFitness.swift */,
 				FFA8A303701E91D0C72E8AEF /* Activity.swift */,
 				6809CF776BAB6573F79658F4 /* FIT.swift */,
 				676D11C9753643C387E2166C,
@@ -218,6 +221,7 @@
 				AA2B9D87EA934E5D8A05C215 /* SharingAPI.swift in Sources */,
 				69FAF1A7702E439884C5742D /* WalkSharing.swift in Sources */,
 				3D63DEFC820C43D28BF713A5 /* SharingSettings.swift in Sources */,
+				E80043AD78464ACFB9BFEC9F /* AppleFitness.swift in Sources */,
 				C3A9AFDE2EF684614C7D6FD7 /* Activity.swift in Sources */,
 				0469C32E1221E9FC69D17AC6 /* FIT.swift in Sources */,
 				3151092EE5D6680347A8CC8A /* HeartRate.swift in Sources */,
@@ -523,12 +527,12 @@
             buildSettings = {
                 APPLICATION_EXTENSION_API_ONLY = YES;
                 CODE_SIGN_STYLE = Automatic;
-                CURRENT_PROJECT_VERSION = 6;
+                CURRENT_PROJECT_VERSION = 7;
                 GENERATE_INFOPLIST_FILE = YES;
                 INFOPLIST_FILE = LiveActivity/Info.plist;
                 IPHONEOS_DEPLOYMENT_TARGET = 17.0;
                 LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
-                MARKETING_VERSION = 1.4;
+                MARKETING_VERSION = 1.5;
                 PRODUCT_BUNDLE_IDENTIFIER = pl.shibawalk.personal.LiveActivity;
                 PRODUCT_NAME = "$(TARGET_NAME)";
                 SKIP_INSTALL = YES;
@@ -542,12 +546,12 @@
             buildSettings = {
                 APPLICATION_EXTENSION_API_ONLY = YES;
                 CODE_SIGN_STYLE = Automatic;
-                CURRENT_PROJECT_VERSION = 6;
+                CURRENT_PROJECT_VERSION = 7;
                 GENERATE_INFOPLIST_FILE = YES;
                 INFOPLIST_FILE = LiveActivity/Info.plist;
                 IPHONEOS_DEPLOYMENT_TARGET = 17.0;
                 LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
-                MARKETING_VERSION = 1.4;
+                MARKETING_VERSION = 1.5;
                 PRODUCT_BUNDLE_IDENTIFIER = pl.shibawalk.personal.LiveActivity;
                 PRODUCT_NAME = "$(TARGET_NAME)";
                 SKIP_INSTALL = YES;
@@ -561,12 +565,12 @@
             buildSettings = {
                 APPLICATION_EXTENSION_API_ONLY = YES;
                 CODE_SIGN_STYLE = Automatic;
-                CURRENT_PROJECT_VERSION = 6;
+                CURRENT_PROJECT_VERSION = 7;
                 GENERATE_INFOPLIST_FILE = YES;
                 INFOPLIST_FILE = LiveActivity/Info.plist;
                 IPHONEOS_DEPLOYMENT_TARGET = 17.0;
                 LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
-                MARKETING_VERSION = 1.4;
+                MARKETING_VERSION = 1.5;
                 PRODUCT_BUNDLE_IDENTIFIER = pl.shibawalk.personal.LiveActivity;
                 PRODUCT_NAME = "$(TARGET_NAME)";
                 SKIP_INSTALL = YES;
@@ -580,12 +584,12 @@
             buildSettings = {
                 APPLICATION_EXTENSION_API_ONLY = YES;
                 CODE_SIGN_STYLE = Automatic;
-                CURRENT_PROJECT_VERSION = 6;
+                CURRENT_PROJECT_VERSION = 7;
                 GENERATE_INFOPLIST_FILE = YES;
                 INFOPLIST_FILE = LiveActivity/Info.plist;
                 IPHONEOS_DEPLOYMENT_TARGET = 17.0;
                 LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
-                MARKETING_VERSION = 1.4;
+                MARKETING_VERSION = 1.5;
                 PRODUCT_BUNDLE_IDENTIFIER = pl.shibawalk.personal.LiveActivity;
                 PRODUCT_NAME = "$(TARGET_NAME)";
                 SKIP_INSTALL = YES;

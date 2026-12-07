@@ -33,6 +33,9 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
     @Published private(set) var changingStrava = false
     @Published private(set) var syncing: Set<UUID> = []
     @Published var notice: String?
+    @Published private(set) var fitnessEnabled: Bool
+    @Published private(set) var changingFitness = false
+    @Published private(set) var fitnessError = false
 
     private let location = CLLocationManager()
     private let pedometer = CMPedometer()
@@ -43,9 +46,11 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
     private let journal: Journal
     private let strava = Strava()
     private let heartRate = HeartRate()
+    private let appleFitness = AppleFitness()
     private let liveActivity = WalkLiveActivity()
     private static let preferencesKey = "shibawalk.detection"
     private static let autoStartFromKey = "shibawalk.autoStartFrom"
+    private static let fitnessKey = "shibawalk.appleFitness"
     private static let minimumUploadKey = "shibawalk.minimumUploadMinutes"
     private static let routeLog = Logger(subsystem: "pl.shibawalk.personal", category: "route")
     private let homeRegionID = "shibawalk.home"
@@ -66,6 +71,8 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
     private var lastDraftSave = Date.distantPast
     private var syncTask: Task<Void, Never>?
     private var pollTask: Task<Void, Never>?
+    private var fitnessTask: Task<Void, Never>?
+    private var fitnessBackgroundTask = UIBackgroundTaskIdentifier.invalid
     private var backgroundTask: UIBackgroundTaskIdentifier = .invalid
 
     override init() {
@@ -76,6 +83,7 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
         settings = savedSettings.flatMap { try? JSONDecoder().decode(DetectionSettings.self, from: $0) }
             ?? DetectionSettings()
         autoStartFrom = UserDefaults.standard.object(forKey: Self.autoStartFromKey) as? Date ?? .distantPast
+        fitnessEnabled = UserDefaults.standard.bool(forKey: Self.fitnessKey)
         minimumUploadMinutes = UserDefaults.standard.object(forKey: Self.minimumUploadKey) as? Int
             ?? Walk.defaultMinimumUploadMinutes
         super.init()
@@ -114,6 +122,7 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
     }
 
     var hasPedometer: Bool { CMPedometer.isStepCountingAvailable() }
+    var hasAppleFitness: Bool { appleFitness.isAvailable }
     var hasHeartRate: Bool { heartRate.isAvailable }
     var isLocationAllowed: Bool { locationStatus == .authorizedAlways || locationStatus == .authorizedWhenInUse }
     var canDetect: Bool {
@@ -173,6 +182,7 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
         updateLiveActivity()
         evaluateSteps()
         syncAvailable()
+        exportFitnessQueue()
         sharing.becameActive()
     }
 
@@ -248,6 +258,73 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
         minimumUploadMinutes = minutes
     }
 
+    func setFitnessEnabled(_ enabled: Bool) async {
+        guard hasAppleFitness, !changingFitness else { return }
+        changingFitness = true
+        defer { changingFitness = false }
+        if enabled {
+            do { try await appleFitness.authorize() }
+            catch {
+                notice = AppLanguage.text("Zezwól ShibaWalk na zapisywanie treningów, tras i dystansu w aplikacji Zdrowie.")
+                return
+            }
+        }
+        fitnessEnabled = enabled
+        UserDefaults.standard.set(enabled, forKey: Self.fitnessKey)
+        if enabled { exportFitnessQueue() }
+        else {
+            fitnessTask?.cancel()
+            fitnessError = false
+        }
+    }
+
+    func exportFitnessQueue() {
+        guard fitnessEnabled, hasAppleFitness, fitnessTask == nil else { return }
+        let queue = localWalks.filter { $0.fitnessExport?.needsExport == true && !sharing.pendingDelete($0.id) }
+        guard !queue.isEmpty else { return }
+        fitnessBackgroundTask = UIApplication.shared.beginBackgroundTask(withName: "ShibaWalk.AppleFitness") { [weak self] in
+            Task { @MainActor in
+                self?.fitnessTask?.cancel()
+                self?.endFitnessBackgroundTask()
+            }
+        }
+        fitnessTask = Task {
+            defer {
+                fitnessTask = nil
+                endFitnessBackgroundTask()
+            }
+            var failed = false
+            for walk in queue where !Task.isCancelled {
+                guard localWalks.contains(where: { $0.id == walk.id }), !sharing.pendingDelete(walk.id) else { continue }
+                do {
+                    try await appleFitness.export(walk) { status in
+                        guard let index = localWalks.firstIndex(where: { $0.id == walk.id }) else { return }
+                        var current = localWalks[index]
+                        current.fitnessExport = status
+                        try journal.save(current)
+                        localWalks[index] = current
+                    }
+                } catch {
+                    if !Task.isCancelled { failed = true }
+                }
+            }
+            if !Task.isCancelled {
+                fitnessError = failed
+                if localWalks.contains(where: { walk in
+                    walk.fitnessExport?.needsExport == true && !queue.contains(where: { $0.id == walk.id }) && !sharing.pendingDelete(walk.id)
+                }) {
+                    Task { exportFitnessQueue() }
+                }
+            }
+        }
+    }
+
+    private func endFitnessBackgroundTask() {
+        guard fitnessBackgroundTask != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(fitnessBackgroundTask)
+        fitnessBackgroundTask = .invalid
+    }
+
     func requestHeartRate() async {
         guard hasHeartRate else { return }
         do {
@@ -292,6 +369,7 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
         var walk = draft.finish(at: date, minimumUploadMinutes: minimumUploadMinutes,
                                 stravaTitle: settings.stravaTitle(for: draft.kind))
         if sharing.includes(draft.sharingAssignment) { walk.sharingAssignment = draft.sharingAssignment }
+        if fitnessEnabled, hasAppleFitness, walk.elapsed > 0 { walk.fitnessExport = .pending }
         do {
             try journal.save(walk)
         } catch {
@@ -299,6 +377,7 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
             return
         }
         localWalks.insert(walk, at: 0)
+        exportFitnessQueue()
         if walk.sharingAssignment != nil { sharing.kick() }
         do {
             try journal.removeDraft()
@@ -801,6 +880,7 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
         guard let index = localWalks.firstIndex(where: { $0.id == walk.id }) else { return }
         var latest = walk
         latest.sharingAssignment = localWalks[index].sharingAssignment
+        latest.fitnessExport = localWalks[index].fitnessExport
         try journal.save(latest)
         localWalks[index] = latest
     }

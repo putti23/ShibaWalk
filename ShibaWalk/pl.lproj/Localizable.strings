@@ -227,3 +227,13 @@
 "Możesz usunąć tylko własny spacer." = "Możesz usunąć tylko własny spacer.";
 "Spacer zniknie u wszystkich opiekunów po synchronizacji." = "Spacer zniknie u wszystkich opiekunów po synchronizacji.";
 "Zapisano w chmurze" = "Zapisano w chmurze";
+
+"Zezwól ShibaWalk na zapisywanie treningów, tras i dystansu w aplikacji Zdrowie." = "Zezwól ShibaWalk na zapisywanie treningów, tras i dystansu w aplikacji Zdrowie.";
+"Zapisuj spacery w Apple Fitness" = "Zapisuj spacery w Apple Fitness";
+"Ponów zapis w Apple Fitness" = "Ponów zapis w Apple Fitness";
+"Zapisano w Apple Fitness" = "Zapisano w Apple Fitness";
+"Wspólny spacer" = "Wspólny spacer";
+"Nowe spacery i wędrówki nagrane na tym iPhonie zapisują się w Zdrowiu wraz z dystansem i trasą. ShibaWalk sprawdza widoczne treningi, aby unikać duplikatów." = "Nowe spacery i wędrówki nagrane na tym iPhonie zapisują się w Zdrowiu wraz z dystansem i trasą. ShibaWalk sprawdza widoczne treningi, aby unikać duplikatów.";
+"Gdy włączysz współdzielenie, Twój profil i spacery są powiązane z kontem, aby grupa mogła zobaczyć autora. Pełne ślady GPS są szyfrowane. Trasy widzą uprawnieni opiekunowie i administrator." = "Gdy włączysz współdzielenie, Twój profil i spacery są powiązane z kontem, aby grupa mogła zobaczyć autora. Pełne ślady GPS są szyfrowane. Trasy widzą uprawnieni opiekunowie i administrator.";
+"Do statystyk zbiorczych używamy podsumowań spacerów. Wyniki nie zawierają nazw, identyfikatorów opiekunów ani tras GPS." = "Do statystyk zbiorczych używamy podsumowań spacerów. Wyniki nie zawierają nazw, identyfikatorów opiekunów ani tras GPS.";
+"Po włączeniu eksportu własne nowe aktywności trafiają do aplikacji Zdrowie i są widoczne w Fitness. Dane odczytane ze Zdrowia do wykrywania duplikatów pozostają na iPhonie." = "Po włączeniu eksportu własne nowe aktywności trafiają do aplikacji Zdrowie i są widoczne w Fitness. Dane odczytane ze Zdrowia do wykrywania duplikatów pozostają na iPhonie.";

@@ -428,6 +428,16 @@ private struct ActivityRow: View {
                 Label(model.sharing.caregiver(for: walk), systemImage: "person")
                     .font(.caption)
                     .foregroundStyle(TrailColor.muted)
+                if walk.fitnessExport == .saved {
+                    Image(systemName: "heart.fill")
+                        .foregroundStyle(TrailColor.rust)
+                        .accessibilityLabel(AppLanguage.text("Zapisano w Apple Fitness"))
+                }
+                if model.sharing.isDuplicate(walk) {
+                    Image(systemName: "person.2")
+                        .foregroundStyle(TrailColor.muted)
+                        .accessibilityLabel(AppLanguage.text("Wspólny spacer"))
+                }
                 if model.sharing.isUploaded(walk) {
                     Image(systemName: "cylinder.split.1x2.fill")
                         .foregroundStyle(.gray)

@@ -227,3 +227,13 @@
 "Możesz usunąć tylko własny spacer." = "You can only delete your own walks.";
 "Spacer zniknie u wszystkich opiekunów po synchronizacji." = "The walk will disappear for all caregivers after they sync.";
 "Zapisano w chmurze" = "Saved to the cloud";
+
+"Zezwól ShibaWalk na zapisywanie treningów, tras i dystansu w aplikacji Zdrowie." = "Allow ShibaWalk to save workouts, routes, and distance to Health.";
+"Zapisuj spacery w Apple Fitness" = "Save walks to Apple Fitness";
+"Ponów zapis w Apple Fitness" = "Retry saving to Apple Fitness";
+"Zapisano w Apple Fitness" = "Saved to Apple Fitness";
+"Wspólny spacer" = "Shared walk";
+"Nowe spacery i wędrówki nagrane na tym iPhonie zapisują się w Zdrowiu wraz z dystansem i trasą. ShibaWalk sprawdza widoczne treningi, aby unikać duplikatów." = "New walks and hikes recorded on this iPhone are saved to Health with distance and route. ShibaWalk checks available workouts to avoid duplicates.";
+"Gdy włączysz współdzielenie, Twój profil i spacery są powiązane z kontem, aby grupa mogła zobaczyć autora. Pełne ślady GPS są szyfrowane. Trasy widzą uprawnieni opiekunowie i administrator." = "When you enable sharing, your profile and walks are linked to your account so the group can see who recorded them. Full GPS tracks are encrypted. Authorized caregivers and the administrator can view routes.";
+"Do statystyk zbiorczych używamy podsumowań spacerów. Wyniki nie zawierają nazw, identyfikatorów opiekunów ani tras GPS." = "We use walk summaries for aggregate statistics. The results contain no caregiver names, caregiver identifiers, or GPS routes.";
+"Po włączeniu eksportu własne nowe aktywności trafiają do aplikacji Zdrowie i są widoczne w Fitness. Dane odczytane ze Zdrowia do wykrywania duplikatów pozostają na iPhonie." = "After enabling export, your new workouts are saved to Health and appear in Fitness. Data read from Health to detect duplicates stays on your iPhone.";

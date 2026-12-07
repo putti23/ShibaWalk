@@ -90,6 +90,8 @@ final class WalkSharing: ObservableObject {
         return cache[walk.id] != nil || (assignment.author == state?.account && state?.uploaded.contains(walk.id) == true)
     }
 
+    func isDuplicate(_ walk: Walk) -> Bool { cache[walk.id]?.duplicate == true }
+
     func caregiver(for walk: Walk) -> String {
         if isOwn(walk) { return AppLanguage.text("Ty") }
         return cache[walk.id]?.displayName ?? AppLanguage.text("Opiekun")
@@ -319,7 +321,17 @@ final class WalkSharing: ObservableObject {
             } catch is CancellationError {
                 return false
             } catch {
-                showSyncError()
+                if let failure = error as? SharingError {
+                    switch failure {
+                    case .invalidSession, .denied:
+                        peers = []
+                        feed = nil
+                        isAdmin = false
+                        try? journal.clearSharingFeed()
+                    default: break
+                    }
+                }
+                showSyncError(error)
                 return false
             }
         }
@@ -355,6 +367,7 @@ final class WalkSharing: ObservableObject {
                 next.selectedDog = currentGroups.first?.id
                 feed = nil
                 peers = []
+                try journal.clearSharingFeed()
             }
             try save(next)
         }
@@ -368,10 +381,15 @@ final class WalkSharing: ObservableObject {
             do {
                 let key = try groupKey(assignment.dog, account: account)
                 let ciphertext = try SharingCrypto.encrypt(walk, assignment: assignment, key: key)
+                let clock = ISO8601DateFormatter()
+                clock.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+                let hasPeriod = walk.started < walk.ended
                 let uploaded: Bool = try await api.call("put_walk", credentials,
                     ["p_dog": assignment.dog.uuidString, "p_id": walk.id.uuidString, "p_ciphertext": ciphertext,
                      "p_elapsed": max(0, min(31_557_600, walk.elapsed.rounded())),
-                     "p_distance": max(0, min(100_000_000, walk.distance.rounded()))])
+                     "p_distance": max(0, min(100_000_000, walk.distance.rounded())),
+                     "p_started": hasPeriod ? clock.string(from: walk.started) as Any : NSNull(),
+                     "p_ended": hasPeriod ? clock.string(from: walk.ended) as Any : NSNull()])
                 try Task.checkCancellation()
                 if uploaded, var next = state, !pendingDelete(walk.id) {
                     next.uploaded.insert(walk.id)
@@ -403,6 +421,8 @@ final class WalkSharing: ObservableObject {
                             try save(next)
                         }
                     }
+                } else if row.hidden == true {
+                    current.rows.removeValue(forKey: row.id)
                 } else {
                     current.rows[row.id] = row
                 }
@@ -455,13 +475,14 @@ final class WalkSharing: ObservableObject {
     func adminWalks(before walk: SharingAdminWalk? = nil) async throws -> [SharingAdminWalk] {
         guard isAdmin, let api else { throw SharingError.denied }
         return try await api.call("admin_recent", validSession(),
-            ["p_before": walk?.uploadedAt as Any? ?? NSNull(), "p_id": walk?.id.uuidString as Any? ?? NSNull()])
+            ["p_before": walk?.uploadedAt as Any? ?? NSNull(),
+             "p_id": walk?.walkId.uuidString as Any? ?? NSNull(), "p_dog": walk?.dogId.uuidString as Any? ?? NSNull()])
     }
 
-    func adminRoute(_ id: UUID) async throws -> Walk {
+    func adminRoute(_ walk: SharingAdminWalk) async throws -> Walk {
         guard isAdmin, let api, let account = state?.account,
               let privateKey = SharingKeychain.read("admin-\(account)") else { throw SharingError.missingKey }
-        let rows: [SharingAdminRoute] = try await api.call("admin_route", validSession(), ["p_id": id.uuidString])
+        let rows: [SharingAdminRoute] = try await api.call("admin_route", validSession(), ["p_id": walk.walkId.uuidString, "p_dog": walk.dogId.uuidString])
         guard let row = rows.first else { throw SharingError.denied }
         let key = try SharingCrypto.unwrapForAdmin(row.adminKeyEnvelope, dog: row.dogId, privateKey: privateKey)
         let assignment = WalkSharingAssignment(dog: row.dogId, author: row.author)

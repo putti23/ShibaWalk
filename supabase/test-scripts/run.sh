@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+case "${PGDATABASE:-}" in
+  shibawalk_test|shibawalk_test_*) ;;
+  *) printf 'Use an empty, disposable database named shibawalk_test or shibawalk_test_*\n' >&2; exit 2 ;;
+esac
+repo_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+run_psql() { psql -X -q -v ON_ERROR_STOP=1 "$@"; }
+
+run_psql -f "$repo_dir/supabase/test-scripts/bootstrap.sql"
+for migration in "$repo_dir"/supabase/migrations/*.sql; do
+  run_psql -f "$migration"
+done
+run_psql -f "$repo_dir/supabase/test-scripts/walk_sharing.sql"
+run_psql -f "$repo_dir/supabase/test-scripts/shared_outings.sql"
+printf 'Database access and shared-outing checks passed.\n'

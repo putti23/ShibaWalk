@@ -49,6 +49,10 @@ W schemacie z HealthKit możesz w **Ustawienia → Zdrowie** zezwolić na odczyt
 
 ## Współdzielenie spacerów
 
-W wersji 1.4 (6) ekran **Ustawienia → Współdzielenie spacerów** umożliwia zapis nowych spacerów w prywatnej grupie psa, zapraszanie opiekunów jednorazowym kodem QR oraz pobieranie historii grupy. Spacery są przypisane do autora, a pełne ślady GPS są szyfrowane przed wysłaniem. Wersja z konfiguracją Supabase udostępnia też panel statystyk i tras dla jednego administratora.
+W wersji 1.5 (7) ekran **Ustawienia → Współdzielenie spacerów** umożliwia zapis nowych spacerów w prywatnej grupie psa, zapraszanie opiekunów jednorazowym kodem QR oraz pobieranie historii grupy. Spacery są przypisane do autora, a pełne ślady GPS są szyfrowane przed wysłaniem. Wersja z konfiguracją Supabase udostępnia też panel statystyk i tras dla jednego administratora.
 
 [Wdrożenie Supabase, bezpieczeństwo i testy](supabase/README.md)
+
+## Apple Fitness
+
+W kompilacji z HealthKit włącz **Ustawienia → Apple Fitness → Zapisuj spacery w Apple Fitness**. Nowe spacery i wędrówki nagrane na tym iPhonie mogą być zapisane w Zdrowiu wraz z dystansem i trasą. ShibaWalk sprawdza treningi udostępnione przez Zdrowie, aby pominąć aktywność już widoczną w Fitness.

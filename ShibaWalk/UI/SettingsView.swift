@@ -16,6 +16,7 @@ struct SettingsView: View {
                 strava
                 SharingSettings(store: model.sharing)
                 heartRate
+                appleFitness
                 diagnostics
                 about
             }
@@ -159,6 +160,13 @@ struct SettingsView: View {
                     Section("Strava") {
                         Text(AppLanguage.text("Po połączeniu konta kwalifikujące się aktywności trafiają do Stravy wraz z nazwą, typem, czasem i trasą. Włączenie tętna dołącza dostępne próbki z aplikacji Zdrowie. Dane logowania do Stravy są przechowywane w pęku kluczy iPhone’a."))
                     }
+                    Section(AppLanguage.text("Współdzielenie spacerów")) {
+                        Text(AppLanguage.text("Gdy włączysz współdzielenie, Twój profil i spacery są powiązane z kontem, aby grupa mogła zobaczyć autora. Pełne ślady GPS są szyfrowane. Trasy widzą uprawnieni opiekunowie i administrator."))
+                        Text(AppLanguage.text("Do statystyk zbiorczych używamy podsumowań spacerów. Wyniki nie zawierają nazw, identyfikatorów opiekunów ani tras GPS."))
+                    }
+                    Section("Apple Fitness") {
+                        Text(AppLanguage.text("Po włączeniu eksportu własne nowe aktywności trafiają do aplikacji Zdrowie i są widoczne w Fitness. Dane odczytane ze Zdrowia do wykrywania duplikatów pozostają na iPhonie."))
+                    }
                     Section(AppLanguage.text("Usuwanie danych")) {
                         Text(AppLanguage.text("Wpis z dziennika możesz usunąć w jego szczegółach. Odłączenie konta usuwa zapisane dane logowania do Stravy. Aktywności już wysłane możesz usunąć w Stravie."))
                     }
@@ -194,6 +202,27 @@ struct SettingsView: View {
             Text(model.hasHeartRate
                  ? AppLanguage.text("Aktywność wyślemy z próbkami dostępnymi w Zdrowiu w momencie wysyłki.")
                  : AppLanguage.text("Odczyt tętna jest dostępny w wariancie aplikacji z HealthKit."))
+        }
+    }
+
+    private var appleFitness: some View {
+        Section {
+            if model.hasAppleFitness {
+                Toggle(AppLanguage.text("Zapisuj spacery w Apple Fitness"), isOn: Binding(
+                    get: { model.fitnessEnabled },
+                    set: { enabled in Task { await model.setFitnessEnabled(enabled) } }
+                ))
+                .disabled(model.changingFitness)
+                if model.fitnessError && model.fitnessEnabled {
+                    Button(AppLanguage.text("Ponów zapis w Apple Fitness")) { model.exportFitnessQueue() }
+                }
+            } else {
+                LabeledContent("Apple Fitness", value: AppLanguage.text("Wymaga HealthKit"))
+            }
+        } header: {
+            Label("Apple Fitness", systemImage: "figure.walk")
+        } footer: {
+            Text(AppLanguage.text("Nowe spacery i wędrówki nagrane na tym iPhonie zapisują się w Zdrowiu wraz z dystansem i trasą. ShibaWalk sprawdza widoczne treningi, aby unikać duplikatów."))
         }
     }
 

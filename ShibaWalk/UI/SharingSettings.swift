@@ -122,6 +122,7 @@ private struct SharingAuthorization: View {
                         TextField(AppLanguage.text("Nazwa opiekuna (wymagana)"), text: $name)
                             .textContentType(.nickname)
                         Text(AppLanguage.text("Nowe spacery, ich pełne trasy GPS i Twoja nazwa będą zapisywane w Supabase. Zaproszeni opiekunowie widzą spacery grupy. Administrator ShibaWalk może odczytać trasy i analizować statystyki."))
+                        Text(AppLanguage.text("Do statystyk zbiorczych używamy podsumowań spacerów. Wyniki nie zawierają nazw, identyfikatorów opiekunów ani tras GPS."))
                         Toggle(AppLanguage.text("Zgadzam się na zapis i udostępnianie opisane powyżej"), isOn: $agreement)
                     }
                 }
@@ -303,7 +304,7 @@ private struct SharingAdminView: View {
                         Task {
                             do {
                                 error = nil
-                                route = try await store.adminRoute(walk.id)
+                                route = try await store.adminRoute(walk)
                             } catch {
                                 self.error = AppLanguage.text("Nie udało się otworzyć trasy. Sprawdź dostęp i klucz administracyjny.")
                             }

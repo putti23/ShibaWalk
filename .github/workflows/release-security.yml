@@ -1,0 +1,40 @@
+name: Release security
+
+on:
+  pull_request:
+  merge_group:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  database-isolation:
+    name: Database isolation
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: shibawalk_test
+          POSTGRES_PASSWORD: local-test-only
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U postgres -d shibawalk_test"
+          --health-interval 5s
+          --health-timeout 4s
+          --health-retries 10
+    env:
+      PGHOST: 127.0.0.1
+      PGUSER: postgres
+      PGPASSWORD: local-test-only
+      PGDATABASE: shibawalk_test
+      PGPORT: ${{ job.services.postgres.ports[5432] }}
+    steps:
+      - uses: actions/checkout@v6
+      - name: Verify migration and data access with synthetic users
+        run: bash supabase/test-scripts/run.sh

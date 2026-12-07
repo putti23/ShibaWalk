@@ -17,9 +17,9 @@
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>1.4</string>
+	<string>1.5</string>
 	<key>CFBundleVersion</key>
-	<string>6</string>
+	<string>7</string>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>
@@ -36,7 +36,9 @@
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NSHealthShareUsageDescription</key>
-	<string>Shiba Walk can read heart rate samples from your walk and include them in your Strava activity when you choose.</string>
+	<string>ShibaWalk can read heart rate for Strava and check existing workouts to avoid duplicates in Apple Fitness.</string>
+	<key>NSHealthUpdateUsageDescription</key>
+	<string>ShibaWalk saves the walks and hikes you record, their distance and GPS route, to Apple Health so you can see them in Fitness.</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
 	<string>Background location lets Shiba Walk record your route with the screen locked and detect entry to or exit from your home zone.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>

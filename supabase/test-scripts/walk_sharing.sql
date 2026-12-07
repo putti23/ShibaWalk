@@ -46,7 +46,7 @@ begin
   exception when insufficient_privilege then null;
   end;
   begin
-    perform public.sharing_admin_route('20000000-0000-4000-8000-000000000001');
+    perform public.sharing_admin_route('20000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000001');
     raise exception 'caregiver gained admin route access';
   exception when insufficient_privilege then null;
   end;
@@ -77,6 +77,14 @@ begin
 end;
 $$;
 
+select set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000001', true);
+select public.sharing_invite('10000000-0000-4000-8000-000000000001',
+                              encode(sha256(convert_to(repeat('e',44), 'UTF8')), 'hex'));
+reset role;
+update walk_sharing.invites set expires_at = now() - interval '1 second'
+  where token_hash = encode(sha256(convert_to(repeat('e',44), 'UTF8')), 'hex');
+set local role authenticated;
+
 select set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000003', true);
 select public.sharing_profile('Test administrator', 1);
 do $$
@@ -86,8 +94,13 @@ begin
     raise exception 'invitation was reusable';
   exception when insufficient_privilege then null;
   end;
+  begin
+    perform public.sharing_join('10000000-0000-4000-8000-000000000001', repeat('e',44));
+    raise exception 'expired invitation was accepted';
+  exception when insufficient_privilege then null;
+  end;
   if (public.sharing_admin_stats()->>'walks')::int <> 1 then raise exception 'incorrect administrator stats'; end if;
-  if not exists (select 1 from public.sharing_admin_route('20000000-0000-4000-8000-000000000001')) then
+  if not exists (select 1 from public.sharing_admin_route('20000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000001')) then
     raise exception 'administrator did not get encrypted route';
   end if;
 end;
@@ -117,6 +130,17 @@ begin
       where deleted and ciphertext is null and author is null) <> 2 then
     raise exception 'account erasure did not supply scrubbed tombstones to group';
   end if;
+end;
+$$;
+
+select set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000001', true);
+do $$
+begin
+  begin
+    perform public.sharing_walks('10000000-0000-4000-8000-000000000001', 0);
+    raise exception 'deleted account could read a group with its previous JWT subject';
+  exception when insufficient_privilege then null;
+  end;
 end;
 $$;
 
