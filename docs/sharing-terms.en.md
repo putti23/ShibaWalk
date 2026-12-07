@@ -1,0 +1,25 @@
+# Walk sharing terms and privacy
+
+Version 2 · 7 December 2026
+
+## Who handles your data
+
+Radosław Putek is the data controller for ShibaWalk. Contact the developer about the app and privacy through the [ShibaWalk project](https://github.com/putti23/ShibaWalk/issues). Ask for a private channel there and share routes, account details and other personal information only in private.
+
+## How sharing works
+
+Walk sharing is optional. Your consent allows ShibaWalk to save your profile and new and earlier walks from the journal on this iPhone to Supabase. Earlier walks go to your own dog group. Invited caregivers see walks shared with their group. Join groups and show invitation codes only to people with whom you want to share your walks.
+
+Sync uses your account identifier, caregiver name, group membership, walk times and distance, and the full GPS track when recorded. Your device encrypts the track. Authorized caregivers and the administrator with access can read routes. The administrator may open a route to provide app support. The database logs these reads from the admin panel.
+
+## Statistics and service providers
+
+Walk and group summaries help us understand app usage. Aggregate results omit names, caregiver labels, account identifiers and GPS tracks. Profiles and walks in a group are linked to their authors.
+
+Supabase stores sharing data. Apple provides sign-in and, when separately enabled, saves activities to Health and Fitness. Strava receives activities after you separately connect your account. Strava credentials, the configured home zone and heart rate are outside group sync. [Supabase privacy](https://supabase.com/privacy) · [Apple privacy](https://www.apple.com/legal/privacy/) · [Strava privacy](https://www.strava.com/legal/privacy)
+
+## Deletion, withdrawal and your rights
+
+Turn off walk sharing in Settings to stop new uploads. You can delete your own shared walk in its details, or remove your profile and cloud walks with “Delete account and cloud data.” Caregivers receive deletions when they sync. A deletion marker prevents the same walk from being uploaded again. You can delete walks recorded on this iPhone separately. Shared data stays in the group until you delete it or delete your account. Backups expire under the provider’s retention rules.
+
+You can withdraw consent for future processing and, as applicable, request access, correction, erasure, restriction or portability. Contact the controller about these rights or lodge a complaint with the [Polish data protection authority](https://uodo.gov.pl/en). Withdrawal does not affect the lawfulness of processing before you withdrew consent.

@@ -7,7 +7,7 @@ import UIKit
 @MainActor
 final class WalkSharing: ObservableObject {
     static let refreshID = "pl.shibawalk.personal.sharing-refresh"
-    private static let consentVersion = 1
+    private static let consentVersion = 2
 
     private struct Deletion: Codable {
         let id: UUID
@@ -22,6 +22,8 @@ final class WalkSharing: ObservableObject {
         var groups: [SharingGroup] = []
         var uploaded: Set<UUID> = []
         var deletions: [UUID: Deletion] = [:]
+        var acceptedTermsVersion: Int?
+        var historyCutoff: Date?
     }
 
     private struct Feed: Codable {
@@ -57,6 +59,8 @@ final class WalkSharing: ObservableObject {
     var groups: [SharingGroup] { state?.groups ?? [] }
     var selectedDog: UUID? { state?.selectedDog }
     var hasAccount: Bool { session != nil && state != nil }
+    var needsTermsUpdate: Bool { enabled && state?.acceptedTermsVersion != Self.consentVersion }
+    var onHistoricalAssignment: ((UUID, WalkSharingAssignment) throws -> Walk?)?
     var onLocalRemoval: ((UUID) throws -> Void)?
     var onAccountRemoval: ((UUID) throws -> Void)?
 
@@ -142,8 +146,29 @@ final class WalkSharing: ObservableObject {
             }
             next.selectedDog = next.groups.first(where: { $0.id == next.selectedDog })?.id ?? next.groups.first?.id
             next.enabled = true
+            updateTerms(in: &next)
             try save(next)
             restoreFeed()
+        }
+    }
+
+    func acceptUpdatedTerms() async {
+        guard let api, needsTermsUpdate, let account = state?.account else { return }
+        await operation {
+            let credentials = try await validSession()
+            guard var next = state, next.account == account, credentials.user.id == account else {
+                throw SharingError.invalidSession
+            }
+            try await api.change("profile", credentials, ["p_name": next.name, "p_consent_version": Self.consentVersion])
+            updateTerms(in: &next)
+            try save(next)
+        }
+    }
+
+    private func updateTerms(in next: inout State) {
+        if next.acceptedTermsVersion != Self.consentVersion {
+            next.acceptedTermsVersion = Self.consentVersion
+            next.historyCutoff = next.historyCutoff ?? Date()
         }
     }
 
@@ -372,19 +397,32 @@ final class WalkSharing: ObservableObject {
             try save(next)
         }
         isAdmin = try await api.call("is_admin", credentials)
-        let local = try journal.recent()
+        let historyGroup = groups.first(where: \.personal)
+        let historyCutoff = state?.acceptedTermsVersion == Self.consentVersion ? state?.historyCutoff : nil
+        var local = try journal.recent()
         var uploadFailed = false
-        for walk in local {
+        for index in local.indices {
             try Task.checkCancellation()
-            guard let assignment = walk.sharingAssignment, includes(assignment),
-                  state?.uploaded.contains(walk.id) != true, !pendingDelete(walk.id) else { continue }
+            guard enabled, !pendingDelete(local[index].id), state?.uploaded.contains(local[index].id) != true else { continue }
             do {
+                if local[index].sharingAssignment == nil, let historyGroup, let historyCutoff,
+                   local[index].started <= historyCutoff {
+                    // Confirm the private group's key before assigning a local walk to it.
+                    _ = try groupKey(historyGroup.id, account: account)
+                    let assignment = WalkSharingAssignment(dog: historyGroup.id, author: account, historical: true)
+                    guard let assigned = try onHistoricalAssignment?(local[index].id, assignment) else { continue }
+                    local[index] = assigned
+                }
+                let walk = local[index]
+                guard let assignment = walk.sharingAssignment, includes(assignment) else { continue }
+                if assignment.historical == true && historyCutoff == nil { continue }
                 let key = try groupKey(assignment.dog, account: account)
                 let ciphertext = try SharingCrypto.encrypt(walk, assignment: assignment, key: key)
                 let clock = ISO8601DateFormatter()
                 clock.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
                 let hasPeriod = walk.started < walk.ended
-                let uploaded: Bool = try await api.call("put_walk", credentials,
+                let rpc = assignment.historical == true ? "put_historical_walk" : "put_walk"
+                let uploaded: Bool = try await api.call(rpc, credentials,
                     ["p_dog": assignment.dog.uuidString, "p_id": walk.id.uuidString, "p_ciphertext": ciphertext,
                      "p_elapsed": max(0, min(31_557_600, walk.elapsed.rounded())),
                      "p_distance": max(0, min(100_000_000, walk.distance.rounded())),

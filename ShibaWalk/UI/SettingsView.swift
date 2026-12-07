@@ -32,7 +32,7 @@ struct SettingsView: View {
                 permissions
                 strava
                 SharingSettings(store: model.sharing, settingUp: sheet?.settingUpSharing == true) { sharingSheet in
-                    if sharingSheet.isSetup { model.sharing.report(nil) }
+                    model.sharing.report(nil)
                     sheet = .sharing(sharingSheet)
                 }
                 heartRate
@@ -186,8 +186,7 @@ struct SettingsView: View {
                         Text(AppLanguage.text("Po połączeniu konta kwalifikujące się aktywności trafiają do Stravy wraz z nazwą, typem, czasem i trasą. Włączenie tętna dołącza dostępne próbki z aplikacji Zdrowie. Dane logowania do Stravy są przechowywane w pęku kluczy iPhone’a."))
                     }
                     Section(AppLanguage.text("Współdzielenie spacerów")) {
-                        Text(AppLanguage.text("Gdy włączysz współdzielenie, Twój profil i spacery są powiązane z kontem, aby grupa mogła zobaczyć autora. Pełne ślady GPS są szyfrowane. Trasy widzą uprawnieni opiekunowie i administrator."))
-                        Text(AppLanguage.text("Do statystyk zbiorczych używamy podsumowań spacerów. Wyniki nie zawierają nazw, identyfikatorów opiekunów ani tras GPS."))
+                        NavigationLink(AppLanguage.text("Warunki i prywatność")) { SharingTermsView() }
                     }
                     Section("Apple Fitness") {
                         Text(AppLanguage.text("Po włączeniu eksportu własne nowe aktywności trafiają do aplikacji Zdrowie i są widoczne w Fitness. Dane odczytane ze Zdrowia do wykrywania duplikatów pozostają na iPhonie."))

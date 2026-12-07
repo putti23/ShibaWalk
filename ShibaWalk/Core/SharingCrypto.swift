@@ -5,6 +5,13 @@ import Foundation
 struct WalkSharingAssignment: Codable, Equatable {
     let dog: UUID
     let author: UUID
+    let historical: Bool?
+
+    init(dog: UUID, author: UUID, historical: Bool = false) {
+        self.dog = dog
+        self.author = author
+        self.historical = historical ? true : nil
+    }
 }
 
 struct SharingInvite: Codable {

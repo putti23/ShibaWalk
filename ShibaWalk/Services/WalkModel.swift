@@ -106,6 +106,15 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
             try self?.journal.removeWalk(id)
             self?.localWalks.removeAll { $0.id == id }
         }
+        sharing.onHistoricalAssignment = { [weak self] id, assignment in
+            guard let self, let index = localWalks.firstIndex(where: { $0.id == id }),
+                  localWalks[index].sharingAssignment == nil, !sharing.pendingDelete(id) else { return nil }
+            var walk = localWalks[index]
+            walk.sharingAssignment = assignment
+            try journal.save(walk)
+            localWalks[index] = walk
+            return walk
+        }
         sharing.onAccountRemoval = { [weak self] account in
             guard let self else { return }
             for var walk in localWalks where walk.sharingAssignment?.author == account {
@@ -378,7 +387,7 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
         }
         localWalks.insert(walk, at: 0)
         exportFitnessQueue()
-        if walk.sharingAssignment != nil { sharing.kick() }
+        if sharing.enabled { sharing.kick() }
         do {
             try journal.removeDraft()
         } catch {

@@ -32,6 +32,8 @@
 		69FAF1A7702E439884C5742D /* WalkSharing.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7DC6BEE805D5405E9932B89C /* WalkSharing.swift */; };
 		3D63DEFC820C43D28BF713A5 /* SharingSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9560E46E31EE4D1CB741EDDE /* SharingSettings.swift */; };
 		E80043AD78464ACFB9BFEC9F /* AppleFitness.swift in Sources */ = {isa = PBXBuildFile; fileRef = A07C94003E324BAAA14323B2 /* AppleFitness.swift */; };
+		1BD56BCEE7A542C4BD676010 /* sharing-terms.pl.md in Resources */ = {isa = PBXBuildFile; fileRef = B9A1902101344BC09B91C829 /* sharing-terms.pl.md */; };
+		54092823BB9F45B5A03D169A /* sharing-terms.en.md in Resources */ = {isa = PBXBuildFile; fileRef = B77B91FF544E42A886479922 /* sharing-terms.en.md */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -72,6 +74,8 @@
 		7DC6BEE805D5405E9932B89C /* WalkSharing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = WalkSharing.swift; path = Services/WalkSharing.swift; sourceTree = "<group>"; };
 		9560E46E31EE4D1CB741EDDE /* SharingSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SharingSettings.swift; path = UI/SharingSettings.swift; sourceTree = "<group>"; };
 		A07C94003E324BAAA14323B2 /* AppleFitness.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AppleFitness.swift; path = Services/AppleFitness.swift; sourceTree = "<group>"; };
+		B9A1902101344BC09B91C829 /* sharing-terms.pl.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; name = "sharing-terms.pl.md"; path = "../docs/sharing-terms.pl.md"; sourceTree = "<group>"; };
+		B77B91FF544E42A886479922 /* sharing-terms.en.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; name = "sharing-terms.en.md"; path = "../docs/sharing-terms.en.md"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -119,6 +123,8 @@
 				98F9E77B6125B145FD717197 /* ShibaWalkApp.swift */,
 				05529D7BAF9BE1F1AD75AA78 /* Assets.xcassets */,
 				43A631B4209C4CCDA6CEB0D1 /* PrivacyInfo.xcprivacy */,
+				B77B91FF544E42A886479922 /* sharing-terms.en.md */,
+				B9A1902101344BC09B91C829 /* sharing-terms.pl.md */,
 				8873151C067A966D8A2B0623 /* Info.plist */,
 				58349AD7106D122C25D2AE4C /* HealthKit.entitlements */,
 			);
@@ -205,6 +211,8 @@
 			files = (
 				D0ADC22F3C046CC76298F620 /* Assets.xcassets in Resources */,
 				C9392E19FD5C4E73924E3920 /* PrivacyInfo.xcprivacy in Resources */,
+				54092823BB9F45B5A03D169A /* sharing-terms.en.md in Resources */,
+				1BD56BCEE7A542C4BD676010 /* sharing-terms.pl.md in Resources */,
 				83754E96BCB947518F8B9424,
 				E9B7955312A24C788E8237BA,
 			);
@@ -527,7 +535,7 @@
             buildSettings = {
                 APPLICATION_EXTENSION_API_ONLY = YES;
                 CODE_SIGN_STYLE = Automatic;
-                CURRENT_PROJECT_VERSION = 8;
+                CURRENT_PROJECT_VERSION = 9;
                 GENERATE_INFOPLIST_FILE = YES;
                 INFOPLIST_FILE = LiveActivity/Info.plist;
                 IPHONEOS_DEPLOYMENT_TARGET = 17.0;
@@ -546,7 +554,7 @@
             buildSettings = {
                 APPLICATION_EXTENSION_API_ONLY = YES;
                 CODE_SIGN_STYLE = Automatic;
-                CURRENT_PROJECT_VERSION = 8;
+                CURRENT_PROJECT_VERSION = 9;
                 GENERATE_INFOPLIST_FILE = YES;
                 INFOPLIST_FILE = LiveActivity/Info.plist;
                 IPHONEOS_DEPLOYMENT_TARGET = 17.0;
@@ -565,7 +573,7 @@
             buildSettings = {
                 APPLICATION_EXTENSION_API_ONLY = YES;
                 CODE_SIGN_STYLE = Automatic;
-                CURRENT_PROJECT_VERSION = 8;
+                CURRENT_PROJECT_VERSION = 9;
                 GENERATE_INFOPLIST_FILE = YES;
                 INFOPLIST_FILE = LiveActivity/Info.plist;
                 IPHONEOS_DEPLOYMENT_TARGET = 17.0;
@@ -584,7 +592,7 @@
             buildSettings = {
                 APPLICATION_EXTENSION_API_ONLY = YES;
                 CODE_SIGN_STYLE = Automatic;
-                CURRENT_PROJECT_VERSION = 8;
+                CURRENT_PROJECT_VERSION = 9;
                 GENERATE_INFOPLIST_FILE = YES;
                 INFOPLIST_FILE = LiveActivity/Info.plist;
                 IPHONEOS_DEPLOYMENT_TARGET = 17.0;

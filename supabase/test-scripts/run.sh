@@ -14,4 +14,5 @@ for migration in "$repo_dir"/supabase/migrations/*.sql; do
 done
 run_psql -f "$repo_dir/supabase/test-scripts/walk_sharing.sql"
 run_psql -f "$repo_dir/supabase/test-scripts/shared_outings.sql"
+run_psql -f "$repo_dir/supabase/test-scripts/historical_walks.sql"
 printf 'Database access and shared-outing checks passed.\n'

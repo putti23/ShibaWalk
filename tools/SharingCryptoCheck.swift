@@ -25,6 +25,14 @@ struct SharingCryptoCheck {
         let walk = Walk(id: UUID(), kind: .walk, started: now, ended: now.addingTimeInterval(600), points: [point],
                         uploadMinimumMinutes: 10, stravaID: 12345, athleteID: 23456)
         let owner = WalkSharingAssignment(dog: group, author: UUID())
+        let legacy = Data("""
+        {"dog":"\(owner.dog.uuidString)","author":"\(owner.author.uuidString)"}
+        """.utf8)
+        let legacyAssignment = try JSONDecoder().decode(WalkSharingAssignment.self, from: legacy)
+        precondition(legacyAssignment == owner && legacyAssignment.historical == nil)
+        let imported = WalkSharingAssignment(dog: owner.dog, author: owner.author, historical: true)
+        let roundTrip = try JSONDecoder().decode(WalkSharingAssignment.self, from: JSONEncoder().encode(imported))
+        precondition(roundTrip.historical == true)
         let encrypted = try SharingCrypto.encrypt(walk, assignment: owner, key: key)
         let decoded = try SharingCrypto.decrypt(encrypted, id: walk.id, assignment: owner, key: key)
         precondition(decoded.points == walk.points && decoded.elapsed == walk.elapsed)

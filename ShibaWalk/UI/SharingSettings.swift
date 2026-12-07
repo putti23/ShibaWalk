@@ -27,6 +27,10 @@ struct SharingSettings: View {
             }
             if store.enabled {
                 LabeledContent(AppLanguage.text("Nazwa opiekuna"), value: store.name)
+                if store.needsTermsUpdate {
+                    Button(AppLanguage.text("Synchronizuj starsze spacery")) { present(.updateTerms) }
+                        .disabled(store.busy)
+                }
                 if store.groups.count > 1 {
                     Picker(AppLanguage.text("Grupa spacerów"), selection: Binding(
                         get: { store.selectedDog }, set: { if let id = $0 { store.choose(id) } }
@@ -79,6 +83,7 @@ struct SharingSettings: View {
 
 enum SharingSheet: Identifiable {
     case setup
+    case updateTerms
     case deleteAccount
     case scanner
     case invitation(String)
@@ -86,6 +91,7 @@ enum SharingSheet: Identifiable {
     var id: String {
         switch self {
         case .setup: "setup"
+        case .updateTerms: "updateTerms"
         case .deleteAccount: "deleteAccount"
         case .scanner: "scanner"
         case .invitation: "invitation"
@@ -105,8 +111,8 @@ struct SharingSheetView: View {
 
     var body: some View {
         switch sheet {
-        case .setup, .deleteAccount:
-            SharingAuthorization(store: store, deleting: !sheet.isSetup)
+        case .setup, .updateTerms, .deleteAccount:
+            SharingAuthorization(store: store, mode: sheet)
         case .scanner:
             NavigationStack {
                 Group {
@@ -137,17 +143,28 @@ struct SharingSheetView: View {
 
 private struct SharingAuthorization: View {
     @ObservedObject var store: WalkSharing
-    let deleting: Bool
+    let mode: SharingSheet
     @Environment(\.dismiss) private var dismiss
     @State private var name: String
+    @FocusState private var editingName: Bool
     @State private var agreement = false
     @State private var nonce = ""
     @State private var error: String?
 
-    init(store: WalkSharing, deleting: Bool) {
+    init(store: WalkSharing, mode: SharingSheet) {
         self.store = store
-        self.deleting = deleting
+        self.mode = mode
         _name = State(initialValue: store.name)
+    }
+
+    private var deleting: Bool {
+        if case .deleteAccount = mode { return true }
+        return false
+    }
+
+    private var updatingTerms: Bool {
+        if case .updateTerms = mode { return true }
+        return false
     }
 
     private var validName: Bool {
@@ -161,22 +178,40 @@ private struct SharingAuthorization: View {
                     Text(AppLanguage.text("Potwierdź kontem Apple usunięcie Twojego profilu i wszystkich Twoich spacerów z chmury. Spacery zapisane na tym iPhonie pozostaną w dzienniku."))
                 } else {
                     Section {
-                        TextField(AppLanguage.text("Nazwa opiekuna (wymagana)"), text: $name)
-                            .textContentType(.nickname)
-                            .accessibilityIdentifier("sharing-caregiver-name")
-                        Text(AppLanguage.text("Nowe spacery, ich pełne trasy GPS i Twoja nazwa będą zapisywane w Supabase. Zaproszeni opiekunowie widzą spacery grupy. Administrator ShibaWalk może odczytać trasy i analizować statystyki."))
-                        Text(AppLanguage.text("Do statystyk zbiorczych używamy podsumowań spacerów. Wyniki nie zawierają nazw, identyfikatorów opiekunów ani tras GPS."))
-                        Toggle(AppLanguage.text("Zgadzam się na zapis i udostępnianie opisane powyżej"), isOn: $agreement)
+                        if !updatingTerms {
+                            TextField(AppLanguage.text("Nazwa opiekuna (wymagana)"), text: $name)
+                                .textContentType(.nickname)
+                                .focused($editingName)
+                                .accessibilityIdentifier("sharing-caregiver-name")
+                                .task {
+                                    guard name.isEmpty else { return }
+                                    do { try await Task.sleep(for: .milliseconds(300)) }
+                                    catch { return }
+                                    if name.isEmpty { editingName = true }
+                                }
+                        }
+                        Toggle(AppLanguage.text("Czy zgadzasz się na warunki?"), isOn: $agreement)
+                        NavigationLink(AppLanguage.text("Warunki i prywatność")) { SharingTermsView() }
                     }
                 }
-                SignInWithAppleButton(.continue) { request in
-                    nonce = SharingCrypto.randomBytes().map { String(format: "%02x", $0) }.joined()
-                    request.nonce = SharingCrypto.digest(nonce)
-                } onCompletion: { result in
-                    handle(result)
+                if updatingTerms {
+                    Button(AppLanguage.text("Synchronizuj")) {
+                        Task {
+                            await store.acceptUpdatedTerms()
+                            if !store.needsTermsUpdate { dismiss() }
+                        }
+                    }
+                    .disabled(store.busy || !agreement)
+                } else {
+                    SignInWithAppleButton(.continue) { request in
+                        nonce = SharingCrypto.randomBytes().map { String(format: "%02x", $0) }.joined()
+                        request.nonce = SharingCrypto.digest(nonce)
+                    } onCompletion: { result in
+                        handle(result)
+                    }
+                    .frame(height: 48)
+                    .disabled(store.busy || (!deleting && (!agreement || !validName)))
                 }
-                .frame(height: 48)
-                .disabled(store.busy || (!deleting && (!agreement || !validName)))
                 if store.busy { ProgressView() }
                 if let error = error ?? store.error {
                     Text(error).font(.footnote).foregroundStyle(TrailColor.rust)
@@ -216,6 +251,34 @@ private struct SharingAuthorization: View {
             }
             if store.error == nil { dismiss() }
         }
+    }
+}
+
+struct SharingTermsView: View {
+    private var paragraphs: [String] {
+        let language = AppLanguage.isPolish ? "pl" : "en"
+        guard let url = Bundle.main.url(forResource: "sharing-terms." + language, withExtension: "md"),
+              let markdown = try? String(contentsOf: url, encoding: .utf8) else { return [] }
+        return Array(markdown.components(separatedBy: "\n\n").dropFirst())
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                ForEach(paragraphs, id: \.self) { paragraph in
+                    if paragraph.hasPrefix("## ") {
+                        Text(paragraph.dropFirst(3)).font(.headline).accessibilityAddTraits(.isHeader)
+                    } else if let text = try? AttributedString(markdown: paragraph, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)) {
+                        Text(text)
+                    }
+                }
+            }
+            .frame(maxWidth: 620, alignment: .leading)
+            .padding(22)
+            .frame(maxWidth: .infinity)
+        }
+        .navigationTitle(AppLanguage.text("Warunki i prywatność"))
+        .navigationBarTitleDisplayMode(.inline)
     }
 }
 
