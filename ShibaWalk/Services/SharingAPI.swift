@@ -6,16 +6,23 @@ struct SharingConfiguration {
     let publishableKey: String
     let adminPublicKey: Data
 
-    static func fromBundle(prefix: String = "Sharing") -> Self? {
+    static func fromBundle() -> Self? {
         let bundle = Bundle.main
-        guard let address = bundle.object(forInfoDictionaryKey: prefix + "URL") as? String,
+        guard let address = bundle.object(forInfoDictionaryKey: "SharingURL") as? String,
               let url = URL(string: address), url.scheme == "https", url.host != nil, url.user == nil,
               url.query == nil, url.fragment == nil, url.path.isEmpty || url.path == "/",
-              let key = bundle.object(forInfoDictionaryKey: prefix + "PublishableKey") as? String,
+              let key = bundle.object(forInfoDictionaryKey: "SharingPublishableKey") as? String,
               key.hasPrefix("sb_publishable_"),
-              let publicKey = bundle.object(forInfoDictionaryKey: prefix + "AdminPublicKey") as? String,
+              let publicKey = bundle.object(forInfoDictionaryKey: "SharingAdminPublicKey") as? String,
               let publicData = Data(base64Encoded: publicKey), publicData.count == 32 else { return nil }
         return Self(url: url, publishableKey: key, adminPublicKey: publicData)
+    }
+
+    func reviewConfiguration() -> Self? {
+        guard let value = Bundle.main.object(forInfoDictionaryKey: "SharingReviewAdminPublicKey") as? String,
+              let reviewKey = Data(base64Encoded: value), reviewKey.count == 32,
+              reviewKey != adminPublicKey else { return nil }
+        return Self(url: url, publishableKey: publishableKey, adminPublicKey: reviewKey)
     }
 }
 
@@ -146,7 +153,7 @@ final class SharingAPI: NSObject, URLSessionTaskDelegate {
     }
 
     @MainActor
-    func discover<T: Decodable>(_ name: String, _ session: SharingSession?, _ args: [String: Any]) async throws -> T {
+    func discover<T: Decodable>(_ name: String, _ session: SharingSession, _ args: [String: Any]) async throws -> T {
         try decode(await post("rest/v1/rpc/discovery_" + name, session: session, body: args))
     }
 

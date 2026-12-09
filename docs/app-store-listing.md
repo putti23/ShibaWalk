@@ -54,7 +54,9 @@ dog,walk,dogpark,gps,steps,hiking,caregiver,map,pet,route,tracker
 
 ## App Review
 
-Set `SHARING_REVIEW_URL`, `SHARING_REVIEW_PUBLISHABLE_KEY` and `SHARING_REVIEW_ADMIN_PUBLIC_KEY` in the release build configuration. Use a separate Supabase project with the same migrations, closed registration and dedicated email/password users. Keep review credentials in App Store Connect. Keep the demo project active throughout review.
+Build 1.7 (15) uses the separate App Review project and its existing accounts. Keep that project active until its review ends.
+
+From 1.8 (16), both sign-in flows use `SHARING_URL` and `SHARING_PUBLISHABLE_KEY`. Set `SHARING_REVIEW_ADMIN_PUBLIC_KEY` to a separate Curve25519 public key to show the demo entrance. Keep the private key and reviewer passwords off the client and out of Git. Provision the reviewer accounts in the shared project and verify both sign-ins before entering their new credentials in App Store Connect. See the [Supabase deployment notes](../supabase/README.md#app-review-w-jednym-projekcie).
 
 Suggested App Review notes
 

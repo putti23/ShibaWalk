@@ -116,15 +116,7 @@ final class WalkSharing: ObservableObject {
         self.journal = journal
         let production = SharingConfiguration.fromBundle()
         productionAPI = production.map(SharingAPI.init)
-        if let productionHost = production?.url.host?.lowercased(),
-           let review = SharingConfiguration.fromBundle(prefix: "SharingReview"),
-           let reviewHost = review.url.host?.lowercased(), reviewHost.hasSuffix(".supabase.co"),
-           reviewHost != productionHost,
-           review.publishableKey != production?.publishableKey {
-            reviewAPI = SharingAPI(review)
-        } else {
-            reviewAPI = nil
-        }
+        reviewAPI = production?.reviewConfiguration().map(SharingAPI.init)
         let stored = try? journal.loadSharingState(State.self)
         state = stored
         let savedSession = SharingKeychain.read(sessionKey).flatMap { try? JSONDecoder().decode(SharingSession.self, from: $0) }
@@ -226,6 +218,10 @@ final class WalkSharing: ObservableObject {
         guard appleSignInAvailable, let productionAPI, !journal.accountResetPending else { return }
         await operation {
             let credentials = try await productionAPI.signIn(token: token, nonce: nonce)
+            if reviewAPI != nil {
+                let isReview: Bool = try await productionAPI.call("is_review", credentials)
+                guard !isReview else { throw SharingError.denied }
+            }
             try await finishSignIn(credentials, api: productionAPI, reviewHost: nil, acceptsTerms: acceptsTerms)
         }
     }
@@ -244,6 +240,11 @@ final class WalkSharing: ObservableObject {
             let credentials: SharingSession
             do { credentials = try await reviewAPI.signIn(email: email, password: password) }
             catch SharingError.invalidSession {
+                error = AppLanguage.text("Sprawdź dane logowania do konta demonstracyjnego.")
+                return
+            }
+            let isReview: Bool = try await reviewAPI.call("is_review", credentials)
+            guard isReview else {
                 error = AppLanguage.text("Sprawdź dane logowania do konta demonstracyjnego.")
                 return
             }
@@ -783,14 +784,9 @@ final class WalkSharing: ObservableObject {
         return failed
     }
 
-    func discover<T: Decodable>(_ name: String, _ args: [String: Any] = [:], authenticated: Bool = false,
-                               preferAccount: Bool = false) async throws -> T {
+    func discover<T: Decodable>(_ name: String, _ args: [String: Any] = [:]) async throws -> T {
         guard let api else { throw SharingError.unavailable }
-        let credentials: SharingSession?
-        if authenticated { credentials = try await validSession() }
-        else if preferAccount && hasAccount { credentials = try? await validSession() }
-        else { credentials = nil }
-        return try await api.discover(name, credentials, args)
+        return try await api.discover(name, validSession(), args)
     }
 
     func changeDiscovery(_ name: String, _ args: [String: Any]) async throws {

@@ -1,7 +1,7 @@
 \set ON_ERROR_STOP on
 begin;
 
-insert into auth.users values ('00000000-0000-4000-8000-000000000001'), ('00000000-0000-4000-8000-000000000002');
+insert into auth.users (id) values ('00000000-0000-4000-8000-000000000001'), ('00000000-0000-4000-8000-000000000002');
 insert into walk_sharing.profiles(id, display_name, consent_version) values
   ('00000000-0000-4000-8000-000000000001', 'Query-budget fixture', 2);
 insert into walk_discovery.authors(account) values ('00000000-0000-4000-8000-000000000001');
@@ -20,6 +20,7 @@ values
   ('00000000-0000-4000-8000-000000000001', gen_random_uuid(), 'Date line crossing', 1400, 3.5, -179.99, '[]', 'published'),
   ('00000000-0000-4000-8000-000000000001', gen_random_uuid(), 'North pole crossing', 1400, 89.99, -165, '[]', 'published');
 analyze walk_discovery.routes;
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000001',true);
 
 do $$
 declare plan json;

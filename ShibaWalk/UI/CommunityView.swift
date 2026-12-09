@@ -164,7 +164,7 @@ struct CommunityView: View {
     private func reload() async {
         error = nil
         do {
-            snapshot = try await store.discover("community", ["p_target": target], authenticated: true)
+            snapshot = try await store.discover("community", ["p_target": target])
             publishPhotos()
         } catch {
             if !Task.isCancelled { self.error = AppLanguage.text("Nie udało się odczytać opinii.") }
@@ -378,7 +378,7 @@ struct CommunityModerationView: View {
         loading = true
         error = nil
         defer { loading = false }
-        do { items = try await store.discover("community_queue", authenticated: true) }
+        do { items = try await store.discover("community_queue") }
         catch { self.error = AppLanguage.text("Nie udało się odczytać kolejki moderacji.") }
     }
 
@@ -387,8 +387,7 @@ struct CommunityModerationView: View {
         loadingPhotos = entry.id
         defer { loadingPhotos = nil }
         do {
-            previews[entry.id] = try await store.discover("community_review_photos", ["p_id": entry.id.uuidString],
-                                                         authenticated: true)
+            previews[entry.id] = try await store.discover("community_review_photos", ["p_id": entry.id.uuidString])
         } catch { self.error = AppLanguage.text("Nie udało się odczytać zdjęć.") }
     }
 

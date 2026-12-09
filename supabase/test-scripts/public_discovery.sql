@@ -42,10 +42,10 @@ select set_config('request.jwt.claim.sub', '', true);
 do $$
 begin
   if has_schema_privilege('anon','walk_discovery','usage') then raise exception 'public table access exposed'; end if;
-  if exists (select 1 from public.discovery_detail(current_setting('test.route_near')::uuid)) then
-    raise exception 'pending photo or route visible to anonymous user';
+  if has_function_privilege('anon', 'public.discovery_detail(uuid)', 'execute')
+     or has_function_privilege('anon', 'public.discovery_nearby(double precision,double precision,uuid[])', 'execute') then
+    raise exception 'anonymous discovery allowed';
   end if;
-  if exists (select 1 from public.discovery_nearby(50,20,'{}')) then raise exception 'pending route was discoverable'; end if;
   begin
     perform public.discovery_submit('20000000-0000-4000-8000-000000000003', 'Anonymous', 1000,
       '[[[50.02,19.92],[50.03,19.93]]]', '{}');
@@ -79,8 +79,8 @@ select set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000003
 select public.discovery_review(current_setting('test.route_near')::uuid, true);
 select public.discovery_review(current_setting('test.route_far')::uuid, true);
 
-set local role anon;
-select set_config('request.jwt.claim.sub', '', true);
+set local role authenticated;
+select set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000002', true);
 do $$
 declare author uuid;
 begin
@@ -107,8 +107,8 @@ begin
 end;
 $$;
 select public.discovery_review(current_setting('test.route_near')::uuid, false);
-set local role anon;
-select set_config('request.jwt.claim.sub', '', true);
+set local role authenticated;
+select set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000002', true);
 do $$
 begin
   if exists (select 1 from public.discovery_detail(current_setting('test.route_near')::uuid)) then
@@ -119,8 +119,8 @@ $$;
 
 reset role;
 delete from auth.users where id = '00000000-0000-4000-8000-000000000001';
-set local role anon;
-select set_config('request.jwt.claim.sub', '', true);
+set local role authenticated;
+select set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000002', true);
 do $$
 begin
   if exists (select 1 from public.discovery_detail(current_setting('test.route_far')::uuid)) then

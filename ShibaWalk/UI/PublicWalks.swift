@@ -74,7 +74,7 @@ struct PublishWalkView: View {
     private func load() async {
         defer { loading = false }
         do {
-            let entries: [OwnedPublication] = try await store.discover("owned", ["p_walk": walk.id.uuidString], authenticated: true)
+            let entries: [OwnedPublication] = try await store.discover("owned", ["p_walk": walk.id.uuidString])
             publication = entries.first
         } catch { failure = AppLanguage.text("Nie udało się pobrać danych trasy.") }
     }
@@ -114,7 +114,7 @@ struct PublishWalkView: View {
                 "p_distance": max(1, min(1_000_000, Int(walk.distance.rounded()))),
                 "p_segments": segments,
                 "p_photos": photos.map { $0.base64EncodedString() }
-            ], authenticated: true)
+            ])
             await load()
         } catch { failure = AppLanguage.text("Nie udało się wysłać trasy do publikacji.") }
     }
@@ -221,8 +221,7 @@ struct PublicWalkView: View {
         .navigationBarTitleDisplayMode(.inline)
         .task(id: routeID) {
             do {
-                let rows: [PublicWalkDetail] = try await store.discover("detail", ["p_id": routeID.uuidString],
-                                                                        preferAccount: useAccount)
+                let rows: [PublicWalkDetail] = try await store.discover("detail", ["p_id": routeID.uuidString])
                 detail = rows.first
                 if detail == nil { failure = AppLanguage.text("Trasa jest niedostępna.") }
             } catch { failure = AppLanguage.text("Nie udało się pobrać danych trasy.") }
@@ -284,7 +283,7 @@ struct PublishedWalkManager: View {
     }
 
     private func load() async {
-        do { entries = try await store.discover("mine", authenticated: true) }
+        do { entries = try await store.discover("mine") }
         catch { failure = AppLanguage.text("Nie udało się pobrać danych trasy.") }
     }
 }
@@ -353,7 +352,7 @@ struct PublicRouteReviewQueue: View {
 
     private func load() async {
         do {
-            entries = try await store.discover("review_queue", authenticated: true)
+            entries = try await store.discover("review_queue")
             hasLoaded = true
             failure = nil
         } catch {

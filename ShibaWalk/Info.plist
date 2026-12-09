@@ -17,9 +17,9 @@
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>1.7</string>
+	<string>1.8</string>
 	<key>CFBundleVersion</key>
-	<string>15</string>
+	<string>16</string>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>
@@ -57,10 +57,6 @@
 	<string>$(SHARING_PUBLISHABLE_KEY)</string>
 	<key>SharingAdminPublicKey</key>
 	<string>$(SHARING_ADMIN_PUBLIC_KEY)</string>
-	<key>SharingReviewURL</key>
-	<string>$(SHARING_REVIEW_URL)</string>
-	<key>SharingReviewPublishableKey</key>
-	<string>$(SHARING_REVIEW_PUBLISHABLE_KEY)</string>
 	<key>SharingReviewAdminPublicKey</key>
 	<string>$(SHARING_REVIEW_ADMIN_PUBLIC_KEY)</string>
 	<key>UILaunchScreen</key>
