@@ -215,7 +215,11 @@ struct SettingsView: View {
             Label("Strava", systemImage: "arrow.triangle.2.circlepath")
         } footer: {
             Text(AppLanguage.text("Nazwy i próg dotyczą kolejnych zapisów. Puste pole przywraca domyślną nazwę. Ustaw 0 min, aby wyłączyć próg czasu."))
-            Text(AppLanguage.text("Po wyłączeniu przełącznika nowe wysyłki używają ustawień prywatności Twojego konta Strava."))
+            if model.stravaOnlyMe {
+                Text(AppLanguage.text("Spacery czekają w dzienniku. Przed każdą wysyłką potwierdź domyślną widoczność „Tylko Ty” na koncie Strava."))
+            } else {
+                Text(AppLanguage.text("Po wyłączeniu przełącznika nowe wysyłki używają ustawień prywatności Twojego konta Strava."))
+            }
         }
     }
 

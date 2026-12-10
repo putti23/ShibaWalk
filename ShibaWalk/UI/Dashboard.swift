@@ -549,7 +549,11 @@ private struct ActivityRow: View {
                     .foregroundStyle(status.2)
                 Spacer(minLength: 5)
                 if walk.canSync && model.stravaConnected {
-                    Button(walk.syncStatus == .processing ? AppLanguage.text("Sprawdź") : AppLanguage.text("Ponów")) { model.retry(walk.id) }
+                    Button(model.needsPrivateStravaConfirmation(for: walk) ? AppLanguage.text("Wyślij prywatnie")
+                           : walk.syncStatus == .processing ? AppLanguage.text("Sprawdź") : AppLanguage.text("Ponów")) {
+                        if model.needsPrivateStravaConfirmation(for: walk) { openDetails() }
+                        else { model.retry(walk.id) }
+                    }
                         .font(.system(.footnote, weight: .bold))
                         .frame(minHeight: 28)
                         .disabled(!model.syncing.isEmpty || model.changingStrava)

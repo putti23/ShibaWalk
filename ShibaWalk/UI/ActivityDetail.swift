@@ -14,6 +14,7 @@ struct ActivityDetail: View {
     @State private var confirmsDeletion = false
     @State private var deletionError: String?
     @State private var exportError: String?
+    @State private var confirmsStravaPrivacy = false
 
     var body: some View {
         NavigationStack {
@@ -84,13 +85,27 @@ struct ActivityDetail: View {
             if walk.syncStatus != .synced {
                 if model.stravaConnected {
                     Button {
-                        exportError = model.sendToStrava(walk.id)
+                        if model.needsPrivateStravaConfirmation(for: walk) {
+                            confirmsStravaPrivacy = true
+                        } else {
+                            exportError = model.sendToStrava(walk.id)
+                        }
                     } label: {
                         Label(AppLanguage.text(walk.syncStatus == .processing ? "Sprawdź wysyłkę do Stravy" : "Wyślij do Stravy"),
                               systemImage: "arrow.up.right.circle")
                     }
                     .buttonStyle(.bordered)
                     .disabled(!model.syncing.isEmpty || model.changingStrava)
+                    .confirmationDialog(AppLanguage.text("Potwierdź prywatność w Stravie"),
+                                        isPresented: $confirmsStravaPrivacy, titleVisibility: .visible) {
+                        Button(AppLanguage.text("Mam ustawione Tylko Ty — wyślij")) {
+                            guard model.needsPrivateStravaConfirmation(for: walk) else { return }
+                            exportError = model.sendToStrava(walk.id, confirmedStravaPrivacy: true)
+                        }
+                        Button(AppLanguage.text("Anuluj"), role: .cancel) {}
+                    } message: {
+                        Text(AppLanguage.text("Potwierdź, że domyślna widoczność aktywności na Twoim koncie Strava to „Tylko Ty”. Potwierdzenie dotyczy tylko tego spaceru."))
+                    }
                     if model.syncing.contains(walk.id) { ProgressView() }
                     if walk.syncStatus == .failed, let message = walk.syncMessage {
                         Text(message).font(.footnote).foregroundStyle(TrailColor.rust)

@@ -683,17 +683,24 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
         }
     }
 
-    func sendToStrava(_ id: UUID) -> String? {
+    func needsPrivateStravaConfirmation(for walk: Walk) -> Bool {
+        stravaOnlyMe && walk.uploadID == nil
+    }
+
+    func sendToStrava(_ id: UUID, confirmedStravaPrivacy: Bool = false) -> String? {
         guard stravaConnected, syncTask == nil, !changingStrava,
               let walk = localWalks.first(where: { $0.id == id }), walk.syncStatus != .synced,
               !sharing.pendingDelete(id) else { return nil }
+        if needsPrivateStravaConfirmation(for: walk) && !confirmedStravaPrivacy {
+            return AppLanguage.text("Najpierw potwierdź widoczność „Tylko Ty” w ustawieniach konta Strava.")
+        }
         if !walk.canSync {
             var requested = walk
             requested.stravaRequestedManually = true
             do { try save(requested) }
             catch { return AppLanguage.text("Nie udało się zapisać statusu wysyłki do Strava.") }
         }
-        syncAvailable(only: id)
+        syncAvailable(only: id, confirmedStravaPrivacy: confirmedStravaPrivacy)
         return nil
     }
 
@@ -1045,11 +1052,15 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
         localWalks[index] = latest
     }
 
-    private func syncAvailable(only: UUID? = nil, includingFailed: Bool = false) {
+    private func syncAvailable(only: UUID? = nil, includingFailed: Bool = false, confirmedStravaPrivacy: Bool = false) {
         guard !sharing.accountResetPending, stravaConnected else { return }
         guard syncTask == nil, !changingStrava else { return }
+        // Strava's public API does not expose the account's default visibility.
+        // An explicit confirmation authorizes only the selected activity.
+        let approvedPrivateWalk = confirmedStravaPrivacy && stravaOnlyMe ? only : nil
         let queue = localWalks.filter { walk in
-            guard !sharing.pendingDelete(walk.id), walk.canSync else { return false }
+            guard !sharing.pendingDelete(walk.id), walk.canSync,
+                  !needsPrivateStravaConfirmation(for: walk) || approvedPrivateWalk == walk.id else { return false }
             if let only { return walk.id == only }
             return walk.syncStatus != .failed || walk.retryOnConnection || includingFailed
         }
@@ -1070,12 +1081,13 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
                 schedulePolling()
             }
             for walk in queue where !Task.isCancelled {
-                await sync(walk)
+                await sync(walk, approvedPrivateUpload: approvedPrivateWalk == walk.id)
                 syncing.remove(walk.id)
             }
             // Include a walk that finished while this batch was running.
             if let newWalk = localWalks.first(where: { record in
-                record.canSync && record.syncStatus == .pending && !queue.contains(where: { $0.id == record.id })
+                record.canSync && record.syncStatus == .pending && !needsPrivateStravaConfirmation(for: record)
+                    && !queue.contains(where: { $0.id == record.id })
             }), !Task.isCancelled {
                 let id = newWalk.id
                 Task { syncAvailable(only: id) }
@@ -1083,7 +1095,7 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
         }
     }
 
-    private func sync(_ original: Walk) async {
+    private func sync(_ original: Walk, approvedPrivateUpload: Bool) async {
         guard original.canSync, !sharing.pendingDelete(original.id) else { return }
         var walk = original
         do {
@@ -1096,7 +1108,12 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
             if walk.uploadID == nil {
                 let heart = settings.includeHeartRate ? await heartRate.samples(for: walk) : []
                 try Task.checkCancellation()
-                let result = try await strava.createUpload(walk: walk, file: FIT.encode(walk, heart: heart), onlyMe: stravaOnlyMe)
+                // Recheck after the asynchronous heart-rate lookup. The switch
+                // could have been enabled while a normal upload waited.
+                guard !stravaOnlyMe || approvedPrivateUpload else { return }
+                let result = try await strava.createUpload(
+                    walk: walk, file: FIT.encode(walk, heart: heart), onlyMe: approvedPrivateUpload
+                )
                 if try apply(result, to: &walk) { return }
             }
             for delay in [2, 4, 8] {
