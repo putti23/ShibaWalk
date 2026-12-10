@@ -13,6 +13,7 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
 
     @Published private(set) var settings: DetectionSettings
     @Published private(set) var minimumUploadMinutes: Int
+    @Published private(set) var stravaOnlyMe: Bool
     @Published private(set) var current: Recording?
     @Published private(set) var recordingSteps: Int?
     @Published private(set) var events: [ActivityLogEntry] = []
@@ -56,6 +57,7 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
     private static let autoStartFromKey = "shibawalk.autoStartFrom"
     private static let fitnessKey = "shibawalk.appleFitness"
     private static let minimumUploadKey = "shibawalk.minimumUploadMinutes"
+    private static let stravaOnlyMeKey = "shibawalk.stravaOnlyMe"
     private static let routeLog = Logger(subsystem: "pl.shibawalk.personal", category: "route")
     private let homeRegionID = "shibawalk.home"
     private var started = false
@@ -89,6 +91,7 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
             ?? DetectionSettings()
         autoStartFrom = UserDefaults.standard.object(forKey: Self.autoStartFromKey) as? Date ?? .distantPast
         fitnessEnabled = UserDefaults.standard.bool(forKey: Self.fitnessKey)
+        stravaOnlyMe = UserDefaults.standard.bool(forKey: Self.stravaOnlyMeKey)
         minimumUploadMinutes = UserDefaults.standard.object(forKey: Self.minimumUploadKey) as? Int
             ?? Walk.defaultMinimumUploadMinutes
         super.init()
@@ -143,7 +146,7 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
         }
     }
 
-    private static let accountPreferences = [preferencesKey, fitnessKey, minimumUploadKey, "discoveryBlockedAuthors"]
+    private static let accountPreferences = [preferencesKey, fitnessKey, minimumUploadKey, stravaOnlyMeKey, "discoveryBlockedAuthors"]
 
     private func clearLocalAccount() async throws {
         let upload = syncTask
@@ -165,6 +168,7 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
         lastLocation = nil
         settings = DetectionSettings()
         minimumUploadMinutes = Walk.defaultMinimumUploadMinutes
+        stravaOnlyMe = false
         fitnessEnabled = false
         fitnessError = false
         for key in Self.accountPreferences {
@@ -338,6 +342,11 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
         guard Self.minimumUploadRange.contains(minutes), minutes != minimumUploadMinutes else { return }
         UserDefaults.standard.set(minutes, forKey: Self.minimumUploadKey)
         minimumUploadMinutes = minutes
+    }
+
+    func setStravaOnlyMe(_ enabled: Bool) {
+        UserDefaults.standard.set(enabled, forKey: Self.stravaOnlyMeKey)
+        stravaOnlyMe = enabled
     }
 
     func setFitnessEnabled(_ enabled: Bool) async {
@@ -1087,7 +1096,7 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
             if walk.uploadID == nil {
                 let heart = settings.includeHeartRate ? await heartRate.samples(for: walk) : []
                 try Task.checkCancellation()
-                let result = try await strava.createUpload(walk: walk, file: FIT.encode(walk, heart: heart))
+                let result = try await strava.createUpload(walk: walk, file: FIT.encode(walk, heart: heart), onlyMe: stravaOnlyMe)
                 if try apply(result, to: &walk) { return }
             }
             for delay in [2, 4, 8] {

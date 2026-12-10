@@ -205,6 +205,8 @@ struct SettingsView: View {
                 LabeledContent(AppLanguage.text("Minimalny czas"), value: "\(model.minimumUploadMinutes) min")
             }
             .accessibilityIdentifier("strava-minimum-duration")
+            Toggle(AppLanguage.text("Wysyłaj do Stravy jako Tylko Ty"),
+                   isOn: Binding(get: { model.stravaOnlyMe }, set: model.setStravaOnlyMe))
             TextField(AppLanguage.text("Nazwa spaceru w Stravie"), text: stravaTitle(.walk), prompt: Text(ActivityKind.walk.defaultStravaTitle))
                 .accessibilityLabel(AppLanguage.text("Nazwa spaceru w Stravie"))
             TextField(AppLanguage.text("Nazwa wędrówki w Stravie"), text: stravaTitle(.hike), prompt: Text(ActivityKind.hike.defaultStravaTitle))
@@ -213,6 +215,7 @@ struct SettingsView: View {
             Label("Strava", systemImage: "arrow.triangle.2.circlepath")
         } footer: {
             Text(AppLanguage.text("Nazwy i próg dotyczą kolejnych zapisów. Puste pole przywraca domyślną nazwę. Ustaw 0 min, aby wyłączyć próg czasu."))
+            Text(AppLanguage.text("Po wyłączeniu przełącznika nowe wysyłki używają ustawień prywatności Twojego konta Strava."))
         }
     }
 

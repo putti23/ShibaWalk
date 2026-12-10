@@ -174,10 +174,11 @@ final class Strava: NSObject, ASWebAuthenticationPresentationContextProviding {
         credentials = nil
     }
 
-    func createUpload(walk: Walk, file: Data) async throws -> Upload {
+    func createUpload(walk: Walk, file: Data, onlyMe: Bool) async throws -> Upload {
         let boundary = "ShibaWalk-\(UUID().uuidString)"
         var body = Data()
-        let fields = [("name", walk.stravaTitle ?? walk.kind.title), ("data_type", "fit"), ("external_id", walk.externalID)]
+        var fields = [("name", walk.stravaTitle ?? walk.kind.title), ("data_type", "fit"), ("external_id", walk.externalID)]
+        if onlyMe { fields.append(("visibility", "only_me")) }
         for (name, value) in fields {
             body.append(contentsOf: "--\(boundary)\r\nContent-Disposition: form-data; name=\"\(name)\"\r\n\r\n\(value)\r\n".utf8)
         }

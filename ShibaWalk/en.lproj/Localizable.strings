@@ -417,3 +417,5 @@
 "Brak wybiegów w pobliżu" = "No dog parks nearby";
 "Profil psa" = "Dog profile";
 "Imię, opis i zdjęcie zapisują się na tym iPhonie." = "The name, description and photo are saved on this iPhone.";
+"Wysyłaj do Stravy jako Tylko Ty" = "Send to Strava as Only You";
+"Po wyłączeniu przełącznika nowe wysyłki używają ustawień prywatności Twojego konta Strava." = "When this switch is off, new uploads use your Strava account’s privacy settings.";
