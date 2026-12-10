@@ -161,6 +161,11 @@ private func splitRoute(_ points: [RoutePoint], pauses: [RecordingPause]) -> [[R
     return segments
 }
 
+struct RouteReference: Codable {
+    let title: String
+    let segments: [[Coordinate]]
+}
+
 struct Recording: Codable {
     let id: UUID
     let kind: ActivityKind
@@ -171,6 +176,8 @@ struct Recording: Codable {
     var pauses: [RecordingPause]?
     var pendingWiFiFinish: Bool?
     var sharingAssignment: WalkSharingAssignment?
+    var referenceRoute: RouteReference?
+    var dogProfileID: UUID?
 
     init(id: UUID = UUID(), kind: ActivityKind, started: Date = Date(), automatic: Bool) {
         self.id = id
@@ -264,6 +271,16 @@ enum FitnessExport: String, Codable {
 }
 
 struct Walk: Codable, Identifiable {
+    struct HistoryID: Hashable {
+        let walk: UUID
+        let dog: UUID?
+        let author: UUID?
+    }
+
+    var historyID: HistoryID {
+        HistoryID(walk: id, dog: sharingAssignment?.dog, author: sharingAssignment?.author)
+    }
+
     static let defaultMinimumUploadMinutes = 10
 
     let id: UUID
@@ -282,6 +299,7 @@ struct Walk: Codable, Identifiable {
     var retryOnConnection: Bool = false
     var sharingAssignment: WalkSharingAssignment?
     var fitnessExport: FitnessExport?
+    var dogProfileID: UUID?
     var stravaRequestedManually: Bool?
 
     var intervals: [DateInterval] { recordingIntervals(from: started, until: ended, pauses: pauses ?? []) }

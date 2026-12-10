@@ -22,8 +22,11 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
 
     var walks: [Walk] {
         let local = localWalks.filter { !sharing.pendingDelete($0.id) }
-        let localIDs = Set(local.map(\.id))
-        return (local + sharing.peers.filter { !localIDs.contains($0.id) }).sorted { $0.started > $1.started }
+        let localIDs = Set(local.map(\.historyID))
+        return (local + sharing.peers.filter { !localIDs.contains($0.historyID) }).sorted {
+            if $0.started == $1.started { return $0.id.uuidString > $1.id.uuidString }
+            return $0.started > $1.started
+        }
     }
     @Published private(set) var lastLocation: CLLocation?
     @Published private(set) var locationStatus: CLAuthorizationStatus = .notDetermined
@@ -57,7 +60,8 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
     private let homeRegionID = "shibawalk.home"
     private var started = false
     private var hasMotionUpdates = false
-    private var pendingManualStart: ActivityKind?
+    private var pendingManualStart: (kind: ActivityKind, reference: RouteReference?)?
+    var awaitsLocationForFollowing: Bool { pendingManualStart?.reference != nil }
     private var recordsLocation = false
     private var alwaysAuthorizationSession: AnyObject?
     private var liveLocationTask: Task<Void, Never>?
@@ -104,6 +108,10 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
         stravaConnected = strava.connected
         sharingObservation = sharing.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }
         sharing.localJournal = { [weak self] in self?.localWalks ?? [] }
+        sharing.onAutoDogChange = { [weak self] in
+            self?.resetAutoStart()
+            self?.applyTracking()
+        }
         sharing.onLocalRemoval = { [weak self] id in
             try self?.journal.removeWalk(id)
             self?.localWalks.removeAll { $0.id == id }
@@ -204,12 +212,12 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
     }
 
     private var detectsSteps: Bool {
-        sharing.appTermsAccepted && settings.autoStart && canDetect
+        sharing.appTermsAccepted && sharing.hasAutoStartDog && settings.autoStart && canDetect
             && (locationStatus == .authorizedAlways || UIApplication.shared.applicationState != .background)
     }
 
     var detectionStatus: (title: String, description: String, icon: String) {
-        if !settings.autoStart {
+        if !settings.autoStart || !sharing.hasAutoStartDog {
             return (AppLanguage.text("Autostart wyłączony"), AppLanguage.text("Możesz rozpocząć spacer ręcznie."), "figure.walk")
         }
         if !hasPedometer {
@@ -437,11 +445,35 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
         }
     }
 
-    func start(_ kind: ActivityKind, automatic: Bool = false) {
-        guard current == nil, !automatic || mayStartOnCurrentNetwork() else { return }
+    func follow(_ detail: PublicWalkDetail) {
+        let segments = detail.mapSegments.map { line in
+            line.filter(CLLocationCoordinate2DIsValid).map {
+                Coordinate(latitude: $0.latitude, longitude: $0.longitude)
+            }
+        }.filter { $0.count > 1 }
+        guard detail.status == .published, !segments.isEmpty else { return }
+        let reference = RouteReference(title: detail.title, segments: segments)
+        if current == nil { start(.walk, reference: reference) }
+        else { updateReference(reference) }
+    }
+
+    func updateReference(_ reference: RouteReference?) {
+        guard var draft = current else { return }
+        draft.referenceRoute = reference
+        do {
+            try journal.save(draft)
+            current = draft
+            lastDraftSave = Date()
+        } catch {
+            notice = AppLanguage.text("Nie udało się zapisać postępu trasy.")
+        }
+    }
+
+    func start(_ kind: ActivityKind, automatic: Bool = false, reference: RouteReference? = nil) {
+        guard current == nil, !automatic || (sharing.hasAutoStartDog && mayStartOnCurrentNetwork()) else { return }
         guard isLocationAllowed, preciseLocation else {
             if locationStatus == .notDetermined && !automatic {
-                pendingManualStart = kind
+                pendingManualStart = (kind, reference)
                 requestLocation(always: false)
             } else {
                 notice = AppLanguage.text("Włącz dokładną lokalizację w ustawieniach iPhone’a, aby nagrać trasę.")
@@ -449,7 +481,9 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
             return
         }
         var draft = Recording(kind: kind, automatic: automatic)
-        draft.sharingAssignment = sharing.assignment()
+        draft.dogProfileID = automatic ? sharing.autoStartDog : sharing.selectedDog
+        draft.sharingAssignment = sharing.assignment(for: draft.dogProfileID)
+        draft.referenceRoute = reference
         do {
             try journal.save(draft)
         } catch {
@@ -470,7 +504,8 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
         guard let draft = current else { return }
         var walk = draft.finish(at: date, minimumUploadMinutes: minimumUploadMinutes,
                                 stravaTitle: settings.stravaTitle(for: draft.kind))
-        if sharing.includes(draft.sharingAssignment) { walk.sharingAssignment = draft.sharingAssignment }
+        walk.dogProfileID = draft.dogProfileID
+        walk.sharingAssignment = draft.sharingAssignment
         if fitnessEnabled, hasAppleFitness, walk.elapsed > 0 { walk.fitnessExport = .pending }
         do {
             try journal.save(walk)
@@ -664,9 +699,9 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
     func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
         refreshPermissions()
         applyTracking()
-        if let kind = pendingManualStart, locationStatus != .notDetermined {
+        if let pending = pendingManualStart, locationStatus != .notDetermined {
             pendingManualStart = nil
-            start(kind)
+            start(pending.kind, reference: pending.reference)
         }
     }
 

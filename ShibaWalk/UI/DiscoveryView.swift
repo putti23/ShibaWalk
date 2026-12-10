@@ -16,7 +16,12 @@ struct DiscoveryView: View {
 
     private static let krakow = Coordinate(latitude: 50.0616, longitude: 19.9383)
 
-    @ObservedObject var store: WalkSharing
+    @ObservedObject var model: WalkModel
+    let showFollowMap: () -> Void
+    private var store: WalkSharing { model.sharing }
+    @State private var showsFavorites = false
+    @State private var followsAfterDismissal = false
+    @State private var awaitsPermissionForFollowing = false
     @StateObject private var location = DiscoveryLocation()
     @AppStorage("discoveryBlockedAuthors") private var blockedAuthors = ""
     @State private var filter = Filter.walks
@@ -36,7 +41,15 @@ struct DiscoveryView: View {
     }
 
     private var nearestParks: [DogPark] {
-        Array(DogPark.directory.sorted { distance(to: $0.coordinate) < distance(to: $1.coordinate) }.prefix(10))
+        parks(near: center).prefix(10).map(\.park)
+    }
+
+    private func parks(near origin: Coordinate) -> [(park: DogPark, distance: Double)] {
+        DogPark.directory.map { park in
+            (park, origin.distance(to: Coordinate(latitude: park.latitude, longitude: park.longitude)))
+        }
+        .filter { $0.1 <= 10_000 }
+        .sorted { $0.1 < $1.1 }
     }
 
     private var browseKey: String {
@@ -58,6 +71,12 @@ struct DiscoveryView: View {
                             .font(.caption).foregroundStyle(TrailColor.muted)
                     }
                     controls
+                    if filter == .walks {
+                        Button { showsFavorites = true } label: {
+                            Label(AppLanguage.text("Moje ulubione"), systemImage: "heart.fill")
+                        }
+                        .buttonStyle(.bordered)
+                    }
                     if filter == .walks { walkResults } else { parkResults }
                 }
                 .padding(16)
@@ -67,6 +86,7 @@ struct DiscoveryView: View {
             .background(TrailColor.canvas)
             .navigationTitle(AppLanguage.text("Wyszukaj"))
             .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .topBarTrailing) { DogContextPicker(store: store) } }
             .task(id: browseKey) { if filter == .walks { await search() } }
             .onAppear {
                 if !store.isReviewAccount { location.requestIfAuthorized() }
@@ -75,10 +95,31 @@ struct DiscoveryView: View {
                 guard let value else { return }
                 selectCenter(value, userLocation: true)
             }
+            .onChange(of: model.current?.id) { _, id in
+                guard awaitsPermissionForFollowing, id != nil else { return }
+                awaitsPermissionForFollowing = false
+                if model.current?.referenceRoute != nil { showFollowMap() }
+            }
+            .alert("Shiba Walk", isPresented: Binding(get: { model.notice != nil },
+                                                     set: { if !$0 { model.notice = nil } })) {
+                Button("OK", role: .cancel) { model.notice = nil }
+            } message: { Text(model.notice ?? "") }
             .onChange(of: selected) { _, item in
                 if let item { presented = item }
             }
-            .sheet(item: $presented, onDismiss: { selected = nil }) { item in
+            .sheet(isPresented: $showsFavorites, onDismiss: openFollowMapIfNeeded) {
+                NavigationStack {
+                    FavoriteWalksView(model: model, blocked: blocked) { detail in
+                        model.follow(detail)
+                        followsAfterDismissal = true
+                        showsFavorites = false
+                    }
+                }
+            }
+            .sheet(item: $presented, onDismiss: {
+                selected = nil
+                openFollowMapIfNeeded()
+            }) { item in
                 NavigationStack {
                     switch item {
                     case .walk(let id):
@@ -86,6 +127,10 @@ struct DiscoveryView: View {
                             var authors = blocked
                             if !authors.contains(author) { authors.append(author) }
                             blockedAuthors = authors.suffix(300).map(\.uuidString).joined(separator: ",")
+                            presented = nil
+                        }, followingCurrent: model.current != nil, follow: { detail in
+                            model.follow(detail)
+                            followsAfterDismissal = true
                             presented = nil
                         })
                     case .park(let id):
@@ -98,9 +143,16 @@ struct DiscoveryView: View {
         }
     }
 
+    private func openFollowMapIfNeeded() {
+        guard followsAfterDismissal else { return }
+        followsAfterDismissal = false
+        if model.current?.referenceRoute != nil { showFollowMap() }
+        else { awaitsPermissionForFollowing = model.awaitsLocationForFollowing }
+    }
+
     private var overviewMap: some View {
         Map(position: $camera, selection: $selected) {
-            ForEach(DogPark.directory) { park in
+            ForEach(parks(near: mapCenter).prefix(40).map(\.park)) { park in
                 Marker(park.name, systemImage: "pawprint.fill", coordinate: park.coordinate)
                     .tint(TrailColor.pine)
                     .tag(Place.park(park.id))
@@ -162,7 +214,10 @@ struct DiscoveryView: View {
         }
     }
 
-    private var parkResults: some View {
+    @ViewBuilder private var parkResults: some View {
+        if nearestParks.isEmpty {
+            ContentUnavailableView(AppLanguage.text("Brak wybiegów w pobliżu"), systemImage: "pawprint")
+        }
         ForEach(nearestParks) { park in
             result(park.name, detail: park.locality, away: distance(to: park.coordinate), icon: "pawprint.fill") {
                 presented = .park(park.id)

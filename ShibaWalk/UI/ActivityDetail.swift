@@ -3,7 +3,12 @@ import SwiftUI
 
 struct ActivityDetail: View {
     @ObservedObject var model: WalkModel
-    let walkID: UUID
+    let identity: Walk.HistoryID
+    private var walkID: UUID { identity.walk }
+    private var activity: Walk? {
+        model.walks.first { $0.historyID == identity } ??
+            model.walks.first { identity.dog == nil && $0.id == walkID && model.sharing.isOwn($0) }
+    }
 
     @Environment(\.dismiss) private var dismiss
     @State private var confirmsDeletion = false
@@ -12,7 +17,7 @@ struct ActivityDetail: View {
 
     var body: some View {
         NavigationStack {
-            if let walk = model.walks.first(where: { $0.id == walkID }) {
+            if let walk = activity {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 18) {
                         summary(walk)
@@ -44,6 +49,13 @@ struct ActivityDetail: View {
                         Button(AppLanguage.text("Gotowe")) { dismiss() }
                     }
                 }
+            } else {
+                ContentUnavailableView(AppLanguage.text("Spacer jest niedostępny."), systemImage: "figure.walk")
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button(AppLanguage.text("Gotowe")) { dismiss() }
+                        }
+                    }
             }
         }
         .confirmationDialog(AppLanguage.text("Usunąć aktywność?"), isPresented: $confirmsDeletion, titleVisibility: .visible) {
@@ -53,7 +65,7 @@ struct ActivityDetail: View {
             }
             Button(AppLanguage.text("Anuluj"), role: .cancel) {}
         } message: {
-            let shared = model.walks.first { $0.id == walkID }?.sharingAssignment != nil
+            let shared = activity?.sharingAssignment != nil
             Text(AppLanguage.text(shared ? "Spacer zniknie u wszystkich opiekunów po synchronizacji."
                                   : "Trasa i jej dane zostaną usunięte z dziennika na tym iPhonie."))
         }
@@ -109,6 +121,8 @@ struct ActivityDetail: View {
 
     private func summary(_ walk: Walk) -> some View {
         VStack(alignment: .leading, spacing: 13) {
+            Label(model.sharing.dogName(for: walk), systemImage: "pawprint")
+            Label(model.sharing.caregiver(for: walk), systemImage: "person")
             Label(walk.started.formatted(.dateTime.day().month(.wide).year().hour().minute()),
                   systemImage: "calendar")
                 .font(.subheadline)

@@ -224,6 +224,7 @@ private struct ShibaTabs: View {
 
     @ObservedObject var model: WalkModel
     @State private var tab = Tab.start
+    @State private var showsFollowMap = false
 
     var body: some View {
         TabView(selection: $tab) {
@@ -233,13 +234,17 @@ private struct ShibaTabs: View {
             WalkHistory(model: model, openSettings: { tab = .settings })
                 .tabItem { Label(AppLanguage.text("Historia"), systemImage: "clock.arrow.circlepath") }
                 .tag(Tab.history)
-            DiscoveryView(store: model.sharing)
+            DiscoveryView(model: model) {
+                tab = .start
+                showsFollowMap = true
+            }
                 .tabItem { Label(AppLanguage.text("Wyszukaj"), systemImage: "magnifyingglass") }
                 .tag(Tab.discover)
             SettingsView(model: model)
                 .tabItem { Label(AppLanguage.text("Ustawienia"), systemImage: "gearshape.fill") }
                 .tag(Tab.settings)
         }
+        .fullScreenCover(isPresented: $showsFollowMap) { LiveWalkView(model: model) }
     }
 }
 

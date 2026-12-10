@@ -172,11 +172,15 @@ struct PublicWalkView: View {
     let routeID: UUID
     var useAccount = false
     var block: ((UUID) -> Void)? = nil
+    var followingCurrent = false
+    var follow: ((PublicWalkDetail) -> Void)? = nil
 
     @State private var detail: PublicWalkDetail?
     @State private var failure: String?
     @State private var showsReport = false
     @State private var reported = false
+    @State private var favorite = false
+    @State private var favoriteLoaded = false
 
     var body: some View {
         ScrollView {
@@ -194,6 +198,28 @@ struct PublicWalkView: View {
                         Button(AppLanguage.text("Prowadź do startu")) {
                             MKMapItem(placemark: MKPlacemark(coordinate: first)).openInMaps()
                         }
+                    }
+                    if let follow, detail.status == .published, detail.mapSegments.contains(where: { $0.count > 1 }) {
+                        Button { follow(detail) } label: {
+                            Label(AppLanguage.text(followingCurrent ? "Nałóż na trwający spacer" : "Podążaj"),
+                                  systemImage: "location.fill")
+                        }
+                        .buttonStyle(TrailButton())
+                    }
+                    if !useAccount && detail.status == .published && favoriteLoaded {
+                        Button {
+                            do {
+                                try store.setFavorite(detail, saved: !favorite)
+                                favorite.toggle()
+                                failure = nil
+                            } catch {
+                                failure = AppLanguage.text("Nie udało się zmienić ulubionych tras.")
+                            }
+                        } label: {
+                            Label(AppLanguage.text(favorite ? "Usuń z ulubionych" : "Do ulubionych"),
+                                  systemImage: favorite ? "heart.fill" : "heart")
+                        }
+                        .buttonStyle(.bordered)
                     }
                     Label(TrailFormat.kilometers(detail.distanceMeters) + " km", systemImage: "figure.walk")
                     Text(detail.description)
@@ -224,6 +250,10 @@ struct PublicWalkView: View {
                 let rows: [PublicWalkDetail] = try await store.discover("detail", ["p_id": routeID.uuidString])
                 detail = rows.first
                 if detail == nil { failure = AppLanguage.text("Trasa jest niedostępna.") }
+                if !useAccount, detail?.status == .published {
+                    favorite = try await store.favoriteStatus(routeID)
+                    favoriteLoaded = true
+                }
             } catch { failure = AppLanguage.text("Nie udało się pobrać danych trasy.") }
         }
         .confirmationDialog(AppLanguage.text("Zgłoś trasę"), isPresented: $showsReport, titleVisibility: .visible) {
@@ -239,6 +269,67 @@ struct PublicWalkView: View {
                 try await store.changeDiscovery("report", ["p_id": routeID.uuidString, "p_reason": code])
                 reported = true
             } catch { failure = AppLanguage.text("Nie udało się wysłać zgłoszenia.") }
+        }
+    }
+}
+
+struct FavoriteWalksView: View {
+    @ObservedObject var model: WalkModel
+    private var store: WalkSharing { model.sharing }
+    let blocked: [UUID]
+    let follow: (PublicWalkDetail) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var routes: [FavoriteRoute] = []
+    @State private var cursor: UUID?
+    @State private var more = false
+    @State private var activeLoad: UUID?
+    private var loading: Bool { activeLoad != nil }
+    @State private var failed = false
+
+    var body: some View {
+        List {
+            ForEach(routes) { route in
+                NavigationLink {
+                    PublicWalkView(store: store, routeID: route.id, followingCurrent: model.current != nil, follow: follow)
+                } label: {
+                    VStack(alignment: .leading) {
+                        Text(route.title)
+                        Text(TrailFormat.kilometers(route.distanceMeters) + " km").font(.footnote).foregroundStyle(.secondary)
+                    }
+                }
+            }
+            if loading { ProgressView() }
+            else if failed {
+                Button(AppLanguage.text("Spróbuj ponownie")) { Task { await load(reset: cursor == nil) } }
+            } else if more {
+                Button(AppLanguage.text("Wczytaj więcej")) { Task { await load(reset: false) } }
+            } else if routes.isEmpty { Text(AppLanguage.text("Nie masz jeszcze ulubionych tras.")) }
+        }
+        .navigationTitle(AppLanguage.text("Moje ulubione"))
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button(AppLanguage.text("Zamknij")) { dismiss() }
+            }
+        }
+        .task(id: store.favoriteChanges) { await load(reset: true) }
+        .refreshable { await load(reset: true) }
+    }
+
+    private func load(reset: Bool) async {
+        guard reset || !loading else { return }
+        let load = UUID()
+        activeLoad = load
+        failed = false
+        defer { if activeLoad == load { activeLoad = nil } }
+        do {
+            let page = try await store.favorites(after: reset ? nil : cursor, blocked: blocked)
+            guard !Task.isCancelled, activeLoad == load else { return }
+            if reset { routes = [] }
+            routes.append(contentsOf: page.routes)
+            cursor = page.next
+            more = cursor != nil
+        } catch is CancellationError {} catch {
+            if activeLoad == load { failed = true }
         }
     }
 }

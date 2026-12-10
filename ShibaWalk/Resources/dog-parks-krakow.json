@@ -483,5 +483,41 @@
     "source": "https://www.openstreetmap.org/way/1064002130",
     "official": "https://www.wieliczka.eu/pl/201129/21631/nowy-park-miejski-w-wieliczce.html",
     "photos": []
+  },
+  {
+    "id": "way/502750402",
+    "name": "Wybieg w Parku Tołpy",
+    "latitude": 51.12128,
+    "longitude": 17.052394,
+    "locality": "Wrocław",
+    "descriptionPL": "Wybieg dla psów w Parku Stanisława Tołpy na Ołbinie.",
+    "descriptionEN": "Dog exercise area in Stanisława Tołpy Park in Ołbin.",
+    "source": "https://www.openstreetmap.org/way/502750402",
+    "official": "https://www.wroclaw.pl/zielony-wroclaw/wybiegi-dla-psow-wroclaw-gdzie",
+    "photos": []
+  },
+  {
+    "id": "way/401623312",
+    "name": "Wybieg w Parku Słowiańskim",
+    "latitude": 51.124797,
+    "longitude": 17.042761,
+    "locality": "Wrocław",
+    "descriptionPL": "Ogrodzony wybieg dla psów przy Wzgórzu Słowiańskim.",
+    "descriptionEN": "Fenced dog exercise area near Wzgórze Słowiańskie.",
+    "source": "https://www.openstreetmap.org/way/401623312",
+    "official": "https://www.wroclaw.pl/zielony-wroclaw/wybiegi-dla-psow-wroclaw-gdzie",
+    "photos": []
+  },
+  {
+    "id": "way/1053454083",
+    "name": "Wybieg na skwerze Morawieckiego",
+    "latitude": 51.113179,
+    "longitude": 17.0165545,
+    "locality": "Wrocław",
+    "descriptionPL": "Ogrodzony wybieg dla psów na skwerze Kornela Morawieckiego na Szczepinie.",
+    "descriptionEN": "Fenced dog exercise area in Kornel Morawiecki Square in Szczepin.",
+    "source": "https://www.openstreetmap.org/way/1053454083",
+    "official": "https://www.wroclaw.pl/zielony-wroclaw/wybiegi-dla-psow-wroclaw-gdzie",
+    "photos": []
   }
 ]

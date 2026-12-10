@@ -21,6 +21,7 @@ struct Dashboard: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 header
+                DogContextPicker(store: model.sharing)
                 if let recording = model.current { activePanel(recording) }
                 else { startPanel }
                 if model.canAddReviewWalk {
@@ -203,7 +204,7 @@ struct Dashboard: View {
                             .foregroundStyle(.white.opacity(0.85))
                             .frame(maxWidth: .infinity, minHeight: 55)
                     } else {
-                        LiveRouteMap(segments: recording.routeSegments, interaction: [])
+                        LiveRouteMap(segments: recording.routeSegments, interaction: [], reference: recording.referenceRoute)
                             .frame(height: 155)
                             .clipShape(RoundedRectangle(cornerRadius: 14))
                             .allowsHitTesting(false)
@@ -352,23 +353,18 @@ struct Dashboard: View {
 }
 
 struct WalkHistory: View {
-    private enum Source: Hashable { case own, group }
-
     @ObservedObject var model: WalkModel
     var limit: Int? = nil
     var openHistory: (() -> Void)? = nil
     let openSettings: () -> Void
     @State private var selectedWalk: Walk?
-    @State private var source = Source.own
+    @State private var dogFilter: UUID?
 
     private var walks: [Walk] {
         if let limit { return Array(model.walks.prefix(limit)) }
-        switch source {
-        case .own:
-            return model.walks.filter { model.sharing.isOwn($0) }
-        case .group:
-            guard let dog = model.sharing.selectedDog else { return [] }
-            return model.walks.filter { $0.sharingAssignment?.dog == dog }
+        guard let dogFilter, model.sharing.selectableDogs.contains(where: { $0.id == dogFilter }) else { return model.walks }
+        return model.walks.filter {
+            ($0.dogProfileID ?? $0.sharingAssignment?.dog ?? model.sharing.defaultDog) == dogFilter
         }
     }
 
@@ -383,7 +379,7 @@ struct WalkHistory: View {
                 list
             }
         }
-        .sheet(item: $selectedWalk) { walk in ActivityDetail(model: model, walkID: walk.id) }
+        .sheet(item: $selectedWalk) { walk in ActivityDetail(model: model, identity: walk.historyID) }
     }
 
     private var list: some View {
@@ -391,12 +387,13 @@ struct WalkHistory: View {
             Text(AppLanguage.text(limit == nil ? "Historia" : "Ostatnie aktywności"))
                 .font(.system(.title2, design: .serif, weight: .semibold))
                 .accessibilityAddTraits(.isHeader)
-            if limit == nil && model.sharing.enabled {
-                Picker(AppLanguage.text("Historia"), selection: $source) {
-                    Text(AppLanguage.text("Moje aktywności")).tag(Source.own)
-                    Text(AppLanguage.text("Grupa")).tag(Source.group)
+            if limit == nil && model.sharing.selectableDogs.count > 1 {
+                Picker(AppLanguage.text("Pies"), selection: $dogFilter) {
+                    Text(AppLanguage.text("Wszystkie psy")).tag(nil as UUID?)
+                    ForEach(model.sharing.selectableDogs) { dog in
+                        Text(dog.label).tag(Optional(dog.id))
+                    }
                 }
-                .pickerStyle(.segmented)
             }
             if walks.isEmpty {
                 HStack(spacing: 13) {
@@ -417,14 +414,14 @@ struct WalkHistory: View {
                 .overlay { RoundedRectangle(cornerRadius: 18).strokeBorder(TrailColor.border) }
             } else {
                 LazyVStack(spacing: 9) {
-                    ForEach(walks) { walk in
+                    ForEach(walks, id: \.historyID) { walk in
                         ActivityRow(walk: walk, model: model,
                                     openDetails: { selectedWalk = walk },
                                     openSettings: openSettings)
                     }
                 }
             }
-            if limit == nil, source == .group, model.sharing.hasOlderGroupWalks {
+            if limit == nil, model.sharing.hasOlderGroupWalks {
                 Button(AppLanguage.text("Wczytaj starsze")) {
                     Task { await model.sharing.loadOlderGroupWalks() }
                 }
@@ -496,6 +493,8 @@ private struct ActivityRow: View {
             .accessibilityHint(AppLanguage.text("Otwiera szczegóły i mapę trasy."))
 
             HStack(spacing: 8) {
+                Label(model.sharing.dogName(for: walk), systemImage: "pawprint")
+                    .font(.caption).foregroundStyle(TrailColor.muted)
                 Label(model.sharing.caregiver(for: walk), systemImage: "person")
                     .font(.caption)
                     .foregroundStyle(TrailColor.muted)
@@ -605,16 +604,31 @@ private struct StravaMark: Shape {
 struct LiveRouteMap: View {
     let segments: [[RoutePoint]]
     let interaction: MapInteractionModes
+    var reference: RouteReference?
 
     var body: some View {
         Map(interactionModes: interaction) {
+            if let reference {
+                ForEach(reference.segments.indices, id: \.self) { index in
+                    let line = reference.segments[index].map {
+                        CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude)
+                    }
+                    MapPolyline(coordinates: line)
+                        .stroke(.purple, style: StrokeStyle(lineWidth: 5, lineCap: .round, dash: [7, 7]))
+                }
+                if let first = reference.segments.first?.first {
+                    Marker(AppLanguage.text("Start trasy publicznej"), systemImage: "flag.fill",
+                           coordinate: .init(latitude: first.latitude, longitude: first.longitude)).tint(.purple)
+                }
+            }
             ForEach(segments.indices, id: \.self) { index in
                 let line = segments[index].map {
                     CLLocationCoordinate2D(latitude: $0.coordinate.latitude, longitude: $0.coordinate.longitude)
                 }
                 if line.count > 1 {
                     MapPolyline(coordinates: line)
-                        .stroke(TrailColor.pine, style: StrokeStyle(lineWidth: 5, lineCap: .round, lineJoin: .round))
+                        .stroke(reference == nil ? TrailColor.pine : TrailColor.rust,
+                                style: StrokeStyle(lineWidth: 5, lineCap: .round, lineJoin: .round))
                 }
             }
             if let point = segments.first?.first {
@@ -622,12 +636,20 @@ struct LiveRouteMap: View {
                     latitude: point.coordinate.latitude, longitude: point.coordinate.longitude
                 )).tint(TrailColor.pine)
             }
+            if reference != nil, let point = segments.last?.last {
+                Annotation(AppLanguage.text("Twój ślad GPS"), coordinate: .init(
+                    latitude: point.coordinate.latitude, longitude: point.coordinate.longitude
+                )) {
+                    Circle().fill(TrailColor.rust).frame(width: 11, height: 11)
+                        .overlay { Circle().strokeBorder(.white, lineWidth: 2) }
+                }
+            }
         }
         .mapStyle(.standard(pointsOfInterest: .excludingAll))
     }
 }
 
-private struct LiveWalkView: View {
+struct LiveWalkView: View {
     @ObservedObject var model: WalkModel
     @Environment(\.dismiss) private var dismiss
     @State private var confirmsDiscard = false
@@ -635,7 +657,7 @@ private struct LiveWalkView: View {
     var body: some View {
         NavigationStack {
             if let recording = model.current {
-                LiveRouteMap(segments: recording.routeSegments, interaction: .all)
+                LiveRouteMap(segments: recording.routeSegments, interaction: .all, reference: recording.referenceRoute)
                     .safeAreaInset(edge: .bottom, spacing: 0) {
                         controls(recording)
                     }
@@ -665,6 +687,25 @@ private struct LiveWalkView: View {
 
     private func controls(_ recording: Recording) -> some View {
         VStack(spacing: 12) {
+            Label(model.sharing.dogName(recording.dogProfileID ?? recording.sharingAssignment?.dog), systemImage: "pawprint.fill")
+                .font(.footnote.weight(.semibold))
+            if let route = recording.referenceRoute {
+                HStack {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Label(route.title, systemImage: "line.diagonal").foregroundStyle(.purple)
+                            .accessibilityLabel(AppLanguage.text("Trasa publiczna") + ": " + route.title)
+                        Label(AppLanguage.text("Twój ślad GPS"), systemImage: "location.fill")
+                            .foregroundStyle(TrailColor.rust)
+                    }
+                    Spacer()
+                    Button { model.updateReference(nil) } label: {
+                        Image(systemName: "eye.slash")
+                            .accessibilityLabel(AppLanguage.text("Ukryj trasę publiczną"))
+                    }
+                    .buttonStyle(.bordered)
+                }
+                .font(.footnote.weight(.semibold))
+            }
             HStack {
                 metric(model.recordingSteps?.formatted() ?? "—", AppLanguage.text("Kroki"))
                 TimelineView(.periodic(from: recording.started, by: 1)) { context in

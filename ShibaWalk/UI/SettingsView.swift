@@ -29,6 +29,7 @@ struct SettingsView: View {
         NavigationStack {
             Form {
                 startSettings
+                DogProfilesSettings(store: model.sharing) { sheet = .sharing($0) }
                 stopSettings
                 permissions
                 strava
@@ -97,6 +98,18 @@ struct SettingsView: View {
     private var startSettings: some View {
         Section {
             Toggle(AppLanguage.text("Włącz autostart"), isOn: setting(\.autoStart))
+            if model.sharing.selectableDogs.count > 1 || !model.sharing.hasAutoStartDog {
+                Picker(AppLanguage.text("Pies przypisany do autostartu"), selection: Binding(
+                    get: { model.sharing.autoStartDog }, set: { model.sharing.chooseAutoStartDog($0) }
+                )) {
+                    if !model.sharing.hasAutoStartDog {
+                        Text(AppLanguage.text("Wybierz psa")).tag(nil as UUID?)
+                    }
+                    ForEach(model.sharing.selectableDogs) { dog in
+                        Text(dog.label).tag(Optional(dog.id))
+                    }
+                }
+            }
             Stepper(AppLanguage.text("Kroki do startu: %lld", Int(model.settings.startSteps)), value: setting(\.startSteps), in: 1...2_000)
             Stepper(AppLanguage.text("Okno startu: %lld min", Int(model.settings.startMinutes)), value: setting(\.startMinutes), in: 1...20)
             NavigationLink {

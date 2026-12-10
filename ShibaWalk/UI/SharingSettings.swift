@@ -1,3 +1,4 @@
+import PhotosUI
 import AuthenticationServices
 import CoreImage.CIFilterBuiltins
 import MapKit
@@ -32,24 +33,6 @@ struct SharingSettings: View {
                     Button(AppLanguage.text("Synchronizuj starsze spacery")) { present(.updateTerms) }
                         .disabled(store.busy)
                 }
-                if store.groups.count > 1 {
-                    Picker(AppLanguage.text("Grupa spacerów"), selection: Binding(
-                        get: { store.selectedDog }, set: { if let id = $0 { store.choose(id) } }
-                    )) {
-                        ForEach(Array(store.groups.enumerated()), id: \.element.id) { index, group in
-                            Text(group.personal ? AppLanguage.text("Moja grupa")
-                                 : AppLanguage.text("Grupa opiekuna %lld", index))
-                                .tag(Optional(group.id))
-                        }
-                    }
-                    .disabled(store.busy)
-                }
-                Button(AppLanguage.text("Zaproś nowego opiekuna")) {
-                    Task {
-                        if let code = await store.invite() { present(.invitation(code)) }
-                    }
-                }
-                .disabled(store.busy)
                 Button(AppLanguage.text("Dołącz do grupy opiekuna")) { present(.scanner) }
                     .disabled(store.busy || !DataScannerViewController.isSupported)
                 if let lastSync = store.lastSync {
@@ -483,5 +466,173 @@ struct SharingAdminView: View {
         } catch {
             self.error = AppLanguage.text("Nie udało się odczytać panelu administracyjnego.")
         }
+    }
+}
+
+
+struct DogContextPicker: View {
+    @ObservedObject var store: WalkSharing
+
+    var body: some View {
+        if store.selectableDogs.count > 1 {
+            Menu {
+                Picker(AppLanguage.text("Wybrany pies"), selection: Binding(
+                    get: { store.selectedDog }, set: { if let id = $0 { store.choose(id) } }
+                )) {
+                    ForEach(store.selectableDogs) { dog in
+                        Text(dog.label).tag(Optional(dog.id))
+                    }
+                }
+            } label: {
+                Label(store.dogName(store.selectedDog), systemImage: "pawprint.fill")
+                    .lineLimit(1)
+            }
+        }
+    }
+}
+
+struct DogProfilesSettings: View {
+    @ObservedObject var store: WalkSharing
+    let present: (SharingSheet) -> Void
+
+    var body: some View {
+        Section(AppLanguage.text("Psy")) {
+            if store.selectableDogs.isEmpty {
+                Label(AppLanguage.text("Mój pies"), systemImage: "pawprint")
+                Text(AppLanguage.text("Profil psa pojawi się po połączeniu z internetem."))
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+            ForEach(store.selectableDogs) { dog in
+                NavigationLink {
+                    DogProfileEditor(store: store, dog: dog, present: present)
+                } label: {
+                    LabeledContent(dog.label, value: AppLanguage.text(dog.personal ? "Twój pies" : "Udostępniony pies"))
+                }
+            }
+            if store.defaultDog != nil {
+                NavigationLink {
+                    DogProfileEditor(store: store, present: present)
+                } label: {
+                    Label(AppLanguage.text("Dodaj psa"), systemImage: "plus.circle")
+                }
+            }
+        }
+    }
+}
+
+private struct DogProfileEditor: View {
+    @ObservedObject var store: WalkSharing
+    var dog: SharingGroup?
+    let present: (SharingSheet) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var profileName = ""
+    @State private var description = ""
+    @State private var photo: Data?
+    @State private var photoItem: PhotosPickerItem?
+    @State private var loadingPhoto = false
+    @State private var caregivers: [DogProfile.Caregiver] = []
+    @State private var revoking: DogProfile.Caregiver?
+    @State private var ready = false
+    @State private var failure: String?
+
+    private var canEdit: Bool { dog?.personal ?? true }
+
+    var body: some View {
+        Form {
+            if ready {
+                if let photo, let image = UIImage(data: photo) {
+                    Image(uiImage: image).resizable().scaledToFit().frame(maxHeight: 180)
+                        .accessibilityLabel(AppLanguage.text("Zdjęcie psa"))
+                }
+                if canEdit {
+                    TextField(AppLanguage.text("Imię psa"), text: $profileName)
+                    TextField(AppLanguage.text("Opis psa"), text: $description, axis: .vertical)
+                    PhotosPicker(selection: $photoItem, matching: .images) {
+                        Label(AppLanguage.text("Wybierz zdjęcie psa"), systemImage: "photo")
+                    }
+                    if photo != nil {
+                        Button(AppLanguage.text("Usuń zdjęcie psa"), role: .destructive) {
+                            photoItem = nil
+                            photo = nil
+                            loadingPhoto = false
+                        }
+                    }
+                    Button(AppLanguage.text("Zapisz profil")) {
+                        Task {
+                            if await store.saveDog(dog?.id, profileName: profileName, description: description, photo: photo) {
+                                dismiss()
+                            }
+                        }
+                    }
+                    .disabled(store.busy || loadingPhoto || !(1...35).contains(profileName.trimmingCharacters(in: .whitespacesAndNewlines).count)
+                              || description.count > 160)
+                    if let dog {
+                        Section(AppLanguage.text("Opiekunowie")) {
+                            if caregivers.isEmpty { Text(AppLanguage.text("Tylko Ty")) }
+                            ForEach(caregivers) { caregiver in
+                                LabeledContent(caregiver.name) {
+                                    Button(AppLanguage.text("Cofnij dostęp"), role: .destructive) { revoking = caregiver }
+                                }
+                            }
+                            if store.enabled {
+                                Button(AppLanguage.text("Zaproś nowego opiekuna")) {
+                                    Task { if let code = await store.invite(for: dog.id) { present(.invitation(code)) } }
+                                }
+                                .disabled(store.busy)
+                            } else {
+                                Text(AppLanguage.text("Włącz współdzielenie spacerów, aby zaprosić opiekuna."))
+                                    .font(.footnote).foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                } else if !description.isEmpty { Text(description) }
+            } else if failure == nil { ProgressView() }
+            else { Button(AppLanguage.text("Spróbuj ponownie")) { Task { await load() } } }
+            if let message = failure ?? store.error { Text(message).font(.footnote).foregroundStyle(TrailColor.rust) }
+        }
+        .navigationTitle(dog?.label ?? AppLanguage.text("Dodaj psa"))
+        .task(id: dog?.id) { await load() }
+        .task(id: photoItem) {
+            guard let item = photoItem else { return }
+            loadingPhoto = true
+            defer { if photoItem == item { loadingPhoto = false } }
+            do {
+                guard let data = try await item.loadTransferable(type: Data.self),
+                      let jpeg = DiscoveryPhotoEncoding.jpeg(data) else {
+                    if photoItem == item { failure = AppLanguage.text("Nie udało się przygotować zdjęcia psa.") }
+                    return
+                }
+                guard !Task.isCancelled, photoItem == item else { return }
+                photo = jpeg
+                failure = nil
+            } catch {
+                if !Task.isCancelled && photoItem == item { failure = AppLanguage.text("Nie udało się przygotować zdjęcia psa.") }
+            }
+        }
+        .confirmationDialog(AppLanguage.text("Cofnąć dostęp do profilu i spacerów psa?"),
+                            isPresented: Binding(get: { revoking != nil }, set: { if !$0 { revoking = nil } }),
+                            titleVisibility: .visible, presenting: revoking) { caregiver in
+            Button(AppLanguage.text("Cofnij dostęp"), role: .destructive) {
+                guard let dog else { return }
+                Task {
+                    if await store.removeCaregiver(caregiver.id, from: dog.id) {
+                        caregivers.removeAll { $0.id == caregiver.id }
+                    }
+                }
+            }
+        }
+    }
+
+    private func load() async {
+        failure = nil
+        guard let dog else { ready = true; return }
+        do {
+            let profile = try await store.dogProfile(dog.id)
+            profileName = profile.name ?? dog.label
+            description = profile.description
+            photo = profile.photo
+            caregivers = profile.caregivers
+            ready = true
+        } catch { failure = AppLanguage.text("Nie udało się pobrać profilu psa.") }
     }
 }

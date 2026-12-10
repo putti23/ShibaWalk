@@ -34,6 +34,13 @@ struct PublicWalkDetail: Decodable, Identifiable {
     }
 }
 
+struct FavoriteRoute: Codable, Equatable, Identifiable {
+    let id: UUID
+    let authorId: UUID
+    let title: String
+    let distanceMeters: Double
+}
+
 enum PublicationStatus: String, Decodable {
     case pending, published, rejected
 

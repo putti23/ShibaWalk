@@ -54,6 +54,23 @@ struct SharingGroup: Codable, Identifiable, Hashable {
     let id: UUID
     let personal: Bool
     let keyHash: String
+    let primaryProfile: Bool?
+    let name: String?
+    let revision: Int64?
+
+    var label: String { name ?? AppLanguage.text(personal ? "Mój pies" : "Udostępniony pies") }
+}
+
+struct DogProfile: Decodable {
+    struct Caregiver: Decodable, Identifiable {
+        let id: UUID
+        let name: String
+    }
+
+    let name: String?
+    let description: String
+    let photo: Data?
+    let caregivers: [Caregiver]
 }
 
 struct SharingRow: Codable, Identifiable {
