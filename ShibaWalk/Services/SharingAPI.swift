@@ -205,6 +205,10 @@ final class SharingAPI: NSObject, URLSessionTaskDelegate {
         case 200...299: return data
         case 401: throw SharingError.invalidSession
         case 403: throw SharingError.denied
+        case 404 where path.hasPrefix("rest/v1/rpc/"):
+            struct ErrorResponse: Decodable { let code: String }
+            if (try? decode(data) as ErrorResponse)?.code == "PGRST202" { throw SharingError.unsupported }
+            throw SharingError.server
         case 400 where path == "auth/v1/token" && ["password", "refresh_token"].contains(query?.first?.value ?? ""):
             throw SharingError.invalidSession
         default: throw SharingError.server

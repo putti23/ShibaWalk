@@ -480,7 +480,7 @@ struct DogContextPicker: View {
                     get: { store.selectedDog }, set: { if let id = $0 { store.choose(id) } }
                 )) {
                     ForEach(store.selectableDogs) { dog in
-                        Text(dog.label).tag(Optional(dog.id))
+                        Text(store.dogName(dog.id)).tag(Optional(dog.id))
                     }
                 }
             } label: {
@@ -488,6 +488,40 @@ struct DogContextPicker: View {
                     .lineLimit(1)
             }
         }
+    }
+}
+
+struct DogProfileSheet: View {
+    @ObservedObject var store: WalkSharing
+    @Environment(\.dismiss) private var dismiss
+    @State private var sharingSheet: SharingSheet?
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                if let dog = store.selectableDogs.first(where: { $0.id == store.selectedDog }) {
+                    DogProfileEditor(store: store, dog: dog) { sharingSheet = $0 }
+                } else {
+                    directory
+                }
+            }
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(AppLanguage.text("Zamknij")) { dismiss() }
+                }
+                if store.supportsMultipleDogProfiles {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        NavigationLink { directory } label: { Text(AppLanguage.text("Psy")) }
+                    }
+                }
+            }
+        }
+        .sheet(item: $sharingSheet) { SharingSheetView(store: store, sheet: $0) }
+    }
+
+    private var directory: some View {
+        Form { DogProfilesSettings(store: store) { sharingSheet = $0 } }
+            .navigationTitle(AppLanguage.text("Psy"))
     }
 }
 
@@ -506,10 +540,10 @@ struct DogProfilesSettings: View {
                 NavigationLink {
                     DogProfileEditor(store: store, dog: dog, present: present)
                 } label: {
-                    LabeledContent(dog.label, value: AppLanguage.text(dog.personal ? "Twój pies" : "Udostępniony pies"))
+                    LabeledContent(store.dogName(dog.id), value: AppLanguage.text(dog.personal ? "Twój pies" : "Udostępniony pies"))
                 }
             }
-            if store.defaultDog != nil {
+            if store.defaultDog != nil && store.supportsMultipleDogProfiles {
                 NavigationLink {
                     DogProfileEditor(store: store, present: present)
                 } label: {
@@ -567,11 +601,17 @@ private struct DogProfileEditor: View {
                     .disabled(store.busy || loadingPhoto || !(1...35).contains(profileName.trimmingCharacters(in: .whitespacesAndNewlines).count)
                               || description.count > 160)
                     if let dog {
+                        if !store.supportsMultipleDogProfiles {
+                            Text(AppLanguage.text("Imię, opis i zdjęcie zapisują się na tym iPhonie."))
+                                .font(.footnote).foregroundStyle(.secondary)
+                        }
                         Section(AppLanguage.text("Opiekunowie")) {
-                            if caregivers.isEmpty { Text(AppLanguage.text("Tylko Ty")) }
-                            ForEach(caregivers) { caregiver in
-                                LabeledContent(caregiver.name) {
-                                    Button(AppLanguage.text("Cofnij dostęp"), role: .destructive) { revoking = caregiver }
+                            if store.supportsMultipleDogProfiles {
+                                if caregivers.isEmpty { Text(AppLanguage.text("Tylko Ty")) }
+                                ForEach(caregivers) { caregiver in
+                                    LabeledContent(caregiver.name) {
+                                        Button(AppLanguage.text("Cofnij dostęp"), role: .destructive) { revoking = caregiver }
+                                    }
                                 }
                             }
                             if store.enabled {
@@ -590,7 +630,7 @@ private struct DogProfileEditor: View {
             else { Button(AppLanguage.text("Spróbuj ponownie")) { Task { await load() } } }
             if let message = failure ?? store.error { Text(message).font(.footnote).foregroundStyle(TrailColor.rust) }
         }
-        .navigationTitle(dog?.label ?? AppLanguage.text("Dodaj psa"))
+        .navigationTitle(dog.map { store.dogName($0.id) } ?? AppLanguage.text("Dodaj psa"))
         .task(id: dog?.id) { await load() }
         .task(id: photoItem) {
             guard let item = photoItem else { return }

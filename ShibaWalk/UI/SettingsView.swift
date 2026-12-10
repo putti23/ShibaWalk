@@ -106,7 +106,7 @@ struct SettingsView: View {
                         Text(AppLanguage.text("Wybierz psa")).tag(nil as UUID?)
                     }
                     ForEach(model.sharing.selectableDogs) { dog in
-                        Text(dog.label).tag(Optional(dog.id))
+                        Text(model.sharing.dogName(dog.id)).tag(Optional(dog.id))
                     }
                 }
             }

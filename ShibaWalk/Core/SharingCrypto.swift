@@ -49,7 +49,7 @@ struct SharingInvite: Codable {
 }
 
 enum SharingError: Error {
-    case unavailable, invalidSession, invalidInvite, missingKey, invalidPayload, denied, server
+    case unavailable, unsupported, invalidSession, invalidInvite, missingKey, invalidPayload, denied, server
 }
 
 enum SharingCrypto {

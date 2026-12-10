@@ -7,6 +7,7 @@ struct Dashboard: View {
     let openHistory: () -> Void
     let openSettings: () -> Void
     @State private var showsLiveMap = false
+    @State private var showsDogProfile = false
     @State private var recordingToDiscard: UUID?
 
     private var alertPresented: Binding<Bool> {
@@ -44,6 +45,7 @@ struct Dashboard: View {
         .background(TrailColor.canvas.ignoresSafeArea())
         .foregroundStyle(TrailColor.ink)
         .fullScreenCover(isPresented: $showsLiveMap) { LiveWalkView(model: model) }
+        .sheet(isPresented: $showsDogProfile) { DogProfileSheet(store: model.sharing) }
         .confirmationDialog(AppLanguage.text("Odrzucić nagranie?"), isPresented: discardPresented, titleVisibility: .visible,
                             presenting: recordingToDiscard) { id in
             Button(AppLanguage.text("Odrzuć nagranie"), role: .destructive) { model.discardRecording(id) }
@@ -81,16 +83,16 @@ struct Dashboard: View {
             }
             Spacer()
             Button {
-                openSettings()
+                showsDogProfile = true
             } label: {
-                Image(systemName: "gearshape")
+                Image(systemName: "pawprint.fill")
                     .font(.system(size: 20, weight: .semibold))
                     .frame(width: 46, height: 46)
                     .background(TrailColor.paper, in: Circle())
                     .overlay { Circle().strokeBorder(TrailColor.border) }
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(AppLanguage.text("Ustawienia"))
+            .accessibilityLabel(AppLanguage.text("Profil psa"))
         }
     }
 

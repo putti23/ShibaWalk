@@ -19,12 +19,19 @@ final class WalkSharing: ObservableObject {
         let route: FavoriteRoute
     }
 
+    private struct LocalDogProfile: Codable {
+        let name: String
+        let description: String
+        let photo: Data?
+    }
+
     private struct State: Codable {
         let account: UUID
         var name: String
         var enabled = false
         var selectedDog: UUID?
         var automaticDog: UUID?
+        var localDogProfiles: [UUID: LocalDogProfile]?
         var favoriteEdits: [UUID: FavoriteEdit]?
         var favoriteCache: [FavoriteRoute]?
         var groups: [SharingGroup] = []
@@ -116,6 +123,7 @@ final class WalkSharing: ObservableObject {
     var groups: [SharingGroup] { state?.groups ?? [] }
     var defaultDog: UUID? { groups.first { $0.personal && $0.primaryProfile != false }?.id }
     var selectableDogs: [SharingGroup] { groups.filter { $0.personal || enabled } }
+    var supportsMultipleDogProfiles: Bool { groups.contains { $0.primaryProfile != nil } }
     var selectedDog: UUID? {
         selectableDogs.first { $0.id == state?.selectedDog }?.id ?? defaultDog
     }
@@ -159,8 +167,9 @@ final class WalkSharing: ObservableObject {
     }
 
     func dogName(_ id: UUID?) -> String {
-        guard let id else { return groups.first { $0.id == defaultDog }?.label ?? AppLanguage.text("Mój pies") }
-        return selectableDogs.first { $0.id == id }?.label ?? AppLanguage.text("Udostępniony pies")
+        guard let id = id ?? defaultDog else { return AppLanguage.text("Mój pies") }
+        guard let group = selectableDogs.first(where: { $0.id == id }) else { return AppLanguage.text("Udostępniony pies") }
+        return state?.localDogProfiles?[id]?.name ?? group.label
     }
 
     func chooseAutoStartDog(_ id: UUID?) {
@@ -518,14 +527,31 @@ final class WalkSharing: ObservableObject {
     }
 
     func dogProfile(_ id: UUID) async throws -> DogProfile {
-        guard let api else { throw SharingError.unavailable }
-        return try await api.call("dog_profile", validSession(), ["p_id": id.uuidString])
+        guard let api, let dog = selectableDogs.first(where: { $0.id == id }) else { throw SharingError.unavailable }
+        if !supportsMultipleDogProfiles {
+            let local = dog.personal ? state?.localDogProfiles?[id] : nil
+            return DogProfile(name: local?.name ?? dog.label, description: local?.description ?? "",
+                              photo: local?.photo, caregivers: [])
+        }
+        let profile: DogProfile = try await api.call("dog_profile", validSession(), ["p_id": id.uuidString])
+        if let local = state?.localDogProfiles?[id], profile.name == nil {
+            return DogProfile(name: local.name, description: local.description, photo: local.photo, caregivers: profile.caregivers)
+        }
+        return profile
     }
 
     func saveDog(_ dog: UUID?, profileName: String, description: String, photo: Data?) async -> Bool {
         guard !busy else { return false }
         let trimmedName = profileName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard (1...35).contains(trimmedName.count), description.count <= 160 else { return false }
+        if !supportsMultipleDogProfiles {
+            guard var next = state, let dog, selectableDogs.contains(where: { $0.id == dog && $0.personal }) else { return false }
+            var profiles = next.localDogProfiles ?? [:]
+            profiles[dog] = LocalDogProfile(name: trimmedName, description: description, photo: photo)
+            next.localDogProfiles = profiles
+            do { try save(next); return true }
+            catch { showSyncError(error, operation: true); return false }
+        }
         var saved = false
         await operation {
             guard let api else { throw SharingError.unavailable }
@@ -544,6 +570,7 @@ final class WalkSharing: ObservableObject {
             }
             let updated: SyncState = try await api.call("sync_state", credentials)
             try applyGroups(updated.groups)
+            if let dog, var next = state, next.localDogProfiles?.removeValue(forKey: dog) != nil { try save(next) }
             if dog == nil { SharingKeychain.erase("pending-add-dog-\(credentials.user.id)") }
             saved = true
         }
@@ -674,7 +701,10 @@ final class WalkSharing: ObservableObject {
     private func synchronize() async throws {
         guard !journal.accountResetPending, let api, let account = state?.account else { return }
         let credentials = try await validSession()
-        try await pushFavorites(api, credentials)
+        do { try await pushFavorites(api, credentials) }
+        catch SharingError.unsupported {
+            // Keep the local favorites queue until this project supports it.
+        }
         let syncState: SyncState = try await api.call("sync_state", credentials)
         try Task.checkCancellation()
         if let cutoff = syncState.erasedAt { try applyActivityErasure(cutoff, account: account) }
@@ -786,7 +816,7 @@ final class WalkSharing: ObservableObject {
                 if let feed = feeds[group.id], feed.hasActivityHistory == true { args["after"] = feed.revision }
                 return args
             }
-            let pages: [DogFeedPage] = try await api.call("dog_feeds", credentials, ["p_requests": requests])
+            let pages = try await fetchDogFeeds(requests, api: api, session: credentials)
             try Task.checkCancellation()
             guard enabled, state?.account == account, !pages.isEmpty else { return }
             var nextFeeds = feeds
@@ -836,7 +866,7 @@ final class WalkSharing: ObservableObject {
                 return ["dog": feed.dog.uuidString, "before_time": cursor.time, "before_id": cursor.id.uuidString]
             }
             guard !requests.isEmpty else { return }
-            let pages: [DogFeedPage] = try await api.call("dog_feeds", credentials, ["p_requests": requests])
+            let pages = try await fetchDogFeeds(requests, api: api, session: credentials)
             var nextFeeds = feeds
             for result in pages {
                 guard var current = nextFeeds[result.dog] else { continue }
@@ -848,6 +878,31 @@ final class WalkSharing: ObservableObject {
             }
             if try replaceFeeds(nextFeeds) { showSyncError() }
         }
+    }
+
+    private func fetchDogFeeds(_ requests: [[String: Any]], api: SharingAPI, session: SharingSession) async throws -> [DogFeedPage] {
+        if supportsMultipleDogProfiles {
+            return try await api.call("dog_feeds", session, ["p_requests": requests])
+        }
+        // Keep the existing per-dog history available on a server with the 1.7 API.
+        var pages: [DogFeedPage] = []
+        for request in requests {
+            try Task.checkCancellation()
+            guard let dog = request["dog"] as? String, let id = UUID(uuidString: dog) else { continue }
+            var args: [String: Any] = ["p_dog": dog]
+            let page: FeedPage
+            if let revision = request["after"] {
+                args["p_after"] = revision
+                let rows: [SharingRow] = try await api.call("walks", session, args)
+                page = FeedPage(head: nil, older: nil, rows: rows)
+            } else {
+                args["p_before_time"] = request["before_time"]
+                args["p_before_id"] = request["before_id"]
+                page = try await api.call("walks_history", session, args)
+            }
+            pages.append(DogFeedPage(dog: id, page: page))
+        }
+        return pages
     }
 
     private static func historyDate(_ value: String) -> Date? {
