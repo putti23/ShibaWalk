@@ -13,7 +13,8 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
 
     @Published private(set) var settings: DetectionSettings
     @Published private(set) var minimumUploadMinutes: Int
-    @Published private(set) var stravaOnlyMe: Bool
+    @Published private(set) var stravaMuteFollowers: Bool
+    @Published private(set) var holdsLegacyPrivateUploads: Bool
     @Published private(set) var current: Recording?
     @Published private(set) var recordingSteps: Int?
     @Published private(set) var events: [ActivityLogEntry] = []
@@ -34,6 +35,7 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
     @Published private(set) var motionStatus: CMAuthorizationStatus = .notDetermined
     @Published private(set) var preciseLocation = true
     @Published private(set) var stravaConnected = false
+    @Published private(set) var stravaCanMute = false
     @Published private(set) var changingStrava = false
     @Published private(set) var syncing: Set<UUID> = []
     @Published var notice: String?
@@ -57,7 +59,8 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
     private static let autoStartFromKey = "shibawalk.autoStartFrom"
     private static let fitnessKey = "shibawalk.appleFitness"
     private static let minimumUploadKey = "shibawalk.minimumUploadMinutes"
-    private static let stravaOnlyMeKey = "shibawalk.stravaOnlyMe"
+    private static let legacyStravaPrivacyKey = "shibawalk.stravaOnlyMe"
+    private static let stravaMuteFollowersKey = "shibawalk.stravaMuteFollowers"
     private static let routeLog = Logger(subsystem: "pl.shibawalk.personal", category: "route")
     private let homeRegionID = "shibawalk.home"
     private var started = false
@@ -91,7 +94,8 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
             ?? DetectionSettings()
         autoStartFrom = UserDefaults.standard.object(forKey: Self.autoStartFromKey) as? Date ?? .distantPast
         fitnessEnabled = UserDefaults.standard.bool(forKey: Self.fitnessKey)
-        stravaOnlyMe = UserDefaults.standard.bool(forKey: Self.stravaOnlyMeKey)
+        stravaMuteFollowers = UserDefaults.standard.bool(forKey: Self.stravaMuteFollowersKey)
+        holdsLegacyPrivateUploads = UserDefaults.standard.bool(forKey: Self.legacyStravaPrivacyKey)
         minimumUploadMinutes = UserDefaults.standard.object(forKey: Self.minimumUploadKey) as? Int
             ?? Walk.defaultMinimumUploadMinutes
         super.init()
@@ -109,6 +113,7 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
         }
         events = sharing.accountResetPending ? [] : (try? journal.events()) ?? []
         stravaConnected = strava.connected
+        stravaCanMute = strava.canMute
         sharingObservation = sharing.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }
         sharing.localJournal = { [weak self] in self?.localWalks ?? [] }
         sharing.onAutoDogChange = { [weak self] in
@@ -146,7 +151,7 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
         }
     }
 
-    private static let accountPreferences = [preferencesKey, fitnessKey, minimumUploadKey, stravaOnlyMeKey, "discoveryBlockedAuthors"]
+    private static let accountPreferences = [preferencesKey, fitnessKey, minimumUploadKey, legacyStravaPrivacyKey, stravaMuteFollowersKey, "discoveryBlockedAuthors"]
 
     private func clearLocalAccount() async throws {
         let upload = syncTask
@@ -161,6 +166,7 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
         guard !changingStrava else { throw SharingError.unavailable }
         try strava.disconnect()
         stravaConnected = false
+        stravaCanMute = false
         try journal.clearLocalAccountData()
         localWalks = []
         events = []
@@ -168,7 +174,8 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
         lastLocation = nil
         settings = DetectionSettings()
         minimumUploadMinutes = Walk.defaultMinimumUploadMinutes
-        stravaOnlyMe = false
+        stravaMuteFollowers = false
+        holdsLegacyPrivateUploads = false
         fitnessEnabled = false
         fitnessError = false
         for key in Self.accountPreferences {
@@ -262,6 +269,7 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
         boot()
         strava.reloadCredentials()
         stravaConnected = strava.connected
+        stravaCanMute = strava.canMute
         refreshPermissions()
         applyTracking()
         if let homeRegion { location.requestState(for: homeRegion) }
@@ -344,9 +352,17 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
         minimumUploadMinutes = minutes
     }
 
-    func setStravaOnlyMe(_ enabled: Bool) {
-        UserDefaults.standard.set(enabled, forKey: Self.stravaOnlyMeKey)
-        stravaOnlyMe = enabled
+    func setStravaMuteFollowers(_ enabled: Bool) {
+        UserDefaults.standard.set(enabled, forKey: Self.stravaMuteFollowersKey)
+        stravaMuteFollowers = enabled
+        if enabled { resumeLegacyStravaUploads() }
+        else { syncAvailable() }
+    }
+
+    func resumeLegacyStravaUploads() {
+        UserDefaults.standard.removeObject(forKey: Self.legacyStravaPrivacyKey)
+        holdsLegacyPrivateUploads = false
+        syncAvailable()
     }
 
     func setFitnessEnabled(_ enabled: Bool) async {
@@ -664,11 +680,24 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
         changingStrava = true
         defer { changingStrava = false }
         do {
-            try await strava.connect(clientID: clientID, clientSecret: clientSecret)
+            try await strava.connect(clientID: clientID, clientSecret: clientSecret, forMuting: stravaMuteFollowers)
             stravaConnected = true
+            stravaCanMute = strava.canMute
         } catch {
             return error.localizedDescription
         }
+        Task { syncAvailable(includingFailed: true) }
+        return nil
+    }
+
+    func authorizeStravaMuting() async -> String? {
+        guard !changingStrava, syncing.isEmpty else { return nil }
+        changingStrava = true
+        defer { changingStrava = false }
+        do {
+            try await strava.enableMuting()
+            stravaCanMute = strava.canMute
+        } catch { return error.localizedDescription }
         Task { syncAvailable(includingFailed: true) }
         return nil
     }
@@ -678,33 +707,43 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
         do {
             try strava.disconnect()
             stravaConnected = false
+            stravaCanMute = false
         } catch {
             notice = error.localizedDescription
         }
     }
 
-    func needsPrivateStravaConfirmation(for walk: Walk) -> Bool {
-        stravaOnlyMe && walk.uploadID == nil
+    func stravaUploadBlock(for walk: Walk) -> String? {
+        guard walk.uploadID == nil, walk.stravaID == nil else { return nil }
+        if holdsLegacyPrivateUploads {
+            return AppLanguage.text("Wznów wysyłkę w ustawieniach Stravy w ShibaWalk.")
+        }
+        if (stravaMuteFollowers || walk.stravaMutePending == true) && !stravaCanMute {
+            return Strava.Failure.missingMuteScope.localizedDescription
+        }
+        return nil
     }
 
-    func sendToStrava(_ id: UUID, confirmedStravaPrivacy: Bool = false) -> String? {
+    func sendToStrava(_ id: UUID) -> String? {
         guard stravaConnected, syncTask == nil, !changingStrava,
               let walk = localWalks.first(where: { $0.id == id }), walk.syncStatus != .synced,
               !sharing.pendingDelete(id) else { return nil }
-        if needsPrivateStravaConfirmation(for: walk) && !confirmedStravaPrivacy {
-            return AppLanguage.text("Najpierw potwierdź widoczność „Tylko Ty” w ustawieniach konta Strava.")
-        }
+        if let reason = stravaUploadBlock(for: walk) { return reason }
         if !walk.canSync {
             var requested = walk
             requested.stravaRequestedManually = true
             do { try save(requested) }
             catch { return AppLanguage.text("Nie udało się zapisać statusu wysyłki do Strava.") }
         }
-        syncAvailable(only: id, confirmedStravaPrivacy: confirmedStravaPrivacy)
+        syncAvailable(only: id)
         return nil
     }
 
     func retry(_ id: UUID) {
+        if let walk = localWalks.first(where: { $0.id == id }), let reason = stravaUploadBlock(for: walk) {
+            notice = reason
+            return
+        }
         syncAvailable(only: id)
     }
 
@@ -1052,15 +1091,11 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
         localWalks[index] = latest
     }
 
-    private func syncAvailable(only: UUID? = nil, includingFailed: Bool = false, confirmedStravaPrivacy: Bool = false) {
+    private func syncAvailable(only: UUID? = nil, includingFailed: Bool = false) {
         guard !sharing.accountResetPending, stravaConnected else { return }
         guard syncTask == nil, !changingStrava else { return }
-        // Strava's public API does not expose the account's default visibility.
-        // An explicit confirmation authorizes only the selected activity.
-        let approvedPrivateWalk = confirmedStravaPrivacy && stravaOnlyMe ? only : nil
         let queue = localWalks.filter { walk in
-            guard !sharing.pendingDelete(walk.id), walk.canSync,
-                  !needsPrivateStravaConfirmation(for: walk) || approvedPrivateWalk == walk.id else { return false }
+            guard !sharing.pendingDelete(walk.id), walk.canSync, stravaUploadBlock(for: walk) == nil else { return false }
             if let only { return walk.id == only }
             return walk.syncStatus != .failed || walk.retryOnConnection || includingFailed
         }
@@ -1081,12 +1116,12 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
                 schedulePolling()
             }
             for walk in queue where !Task.isCancelled {
-                await sync(walk, approvedPrivateUpload: approvedPrivateWalk == walk.id)
+                await sync(walk)
                 syncing.remove(walk.id)
             }
             // Include a walk that finished while this batch was running.
             if let newWalk = localWalks.first(where: { record in
-                record.canSync && record.syncStatus == .pending && !needsPrivateStravaConfirmation(for: record)
+                record.canSync && record.syncStatus == .pending && stravaUploadBlock(for: record) == nil
                     && !queue.contains(where: { $0.id == record.id })
             }), !Task.isCancelled {
                 let id = newWalk.id
@@ -1095,7 +1130,7 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
         }
     }
 
-    private func sync(_ original: Walk, approvedPrivateUpload: Bool) async {
+    private func sync(_ original: Walk) async {
         guard original.canSync, !sharing.pendingDelete(original.id) else { return }
         var walk = original
         do {
@@ -1105,44 +1140,57 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
             walk.syncMessage = nil
             try save(walk)
 
-            if walk.uploadID == nil {
+            if walk.stravaID == nil && walk.uploadID == nil {
                 let heart = settings.includeHeartRate ? await heartRate.samples(for: walk) : []
                 try Task.checkCancellation()
-                // Recheck after the asynchronous heart-rate lookup. The switch
-                // could have been enabled while a normal upload waited.
-                guard !stravaOnlyMe || approvedPrivateUpload else { return }
-                let result = try await strava.createUpload(
-                    walk: walk, file: FIT.encode(walk, heart: heart), onlyMe: approvedPrivateUpload
-                )
-                if try apply(result, to: &walk) { return }
+                guard stravaUploadBlock(for: walk) == nil else { return }
+                if stravaMuteFollowers && walk.stravaMutePending != true {
+                    walk.stravaMutePending = true
+                    try save(walk)
+                }
+                let result = try await strava.createUpload(walk: walk, file: FIT.encode(walk, heart: heart))
+                try apply(result, to: &walk)
             }
-            for delay in [2, 4, 8] {
+
+            for delay in [2, 4, 8] where walk.stravaID == nil {
                 guard let id = walk.uploadID else { throw Strava.Failure.invalidResponse }
                 try await Task.sleep(nanoseconds: UInt64(delay) * 1_000_000_000)
-                let result = try await strava.checkUpload(id)
-                if try apply(result, to: &walk) { return }
+                try apply(try await strava.checkUpload(id), to: &walk)
+            }
+
+            if let activity = walk.stravaID, walk.stravaMutePending == true {
+                try Task.checkCancellation()
+                try await strava.muteActivity(activity)
+                walk.stravaMutePending = nil
+                walk.syncStatus = .synced
+                walk.retryOnConnection = false
+                try save(walk)
             }
         } catch {
             guard !Task.isCancelled else { return }
             walk.syncStatus = .failed
-            walk.syncMessage = error.localizedDescription
+            if walk.stravaID != nil && walk.stravaMutePending == true {
+                walk.syncMessage = AppLanguage.text("Spacer jest w Stravie. Wyciszenie nie powiodło się. %@", error.localizedDescription)
+            } else {
+                walk.syncMessage = error.localizedDescription
+            }
             walk.retryOnConnection = (error as? Strava.Failure)?.retryable ?? (error as? URLError != nil)
             do { try save(walk) }
             catch { notice = AppLanguage.text("Nie udało się zapisać statusu wysyłki do Strava.") }
         }
     }
 
-    private func apply(_ upload: Strava.Upload, to walk: inout Walk) throws -> Bool {
+    private func apply(_ upload: Strava.Upload, to walk: inout Walk) throws {
         if let activity = upload.activityID, activity > 0 {
             walk.stravaID = activity
-            walk.syncStatus = .synced
+            walk.syncStatus = walk.stravaMutePending == true ? .processing : .synced
         } else if let message = upload.error, !message.isEmpty {
             // Strava can report a duplicate after a request succeeded but its response was lost.
             if message.localizedCaseInsensitiveContains("duplicate"),
                let match = message.range(of: #"(?i)activity\s+\d+"#, options: .regularExpression),
                let id = Int64(message[match].split(whereSeparator: \.isWhitespace).last ?? "") {
                 walk.stravaID = id
-                walk.syncStatus = .synced
+                walk.syncStatus = walk.stravaMutePending == true ? .processing : .synced
             } else {
                 walk.uploadID = nil
                 throw Strava.Failure.processing(message)
@@ -1155,7 +1203,6 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
         }
         walk.retryOnConnection = false
         try save(walk)
-        return walk.syncStatus == .synced
     }
 
     private func schedulePolling() {

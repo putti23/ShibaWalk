@@ -7,6 +7,8 @@ struct SettingsView: View {
     @State private var sheet: Sheet?
     @State private var confirmsErasure = false
     @State private var erasureMessage: String?
+    @State private var confirmsLegacyStravaResume = false
+    @State private var stravaAuthorizationError: String?
 
     private enum Sheet: Identifiable {
         case home
@@ -205,8 +207,28 @@ struct SettingsView: View {
                 LabeledContent(AppLanguage.text("Minimalny czas"), value: "\(model.minimumUploadMinutes) min")
             }
             .accessibilityIdentifier("strava-minimum-duration")
-            Toggle(AppLanguage.text("Wysyłaj do Stravy jako Tylko Ty"),
-                   isOn: Binding(get: { model.stravaOnlyMe }, set: model.setStravaOnlyMe))
+            Toggle(AppLanguage.text("Nie informuj obserwujących"), isOn: Binding(
+                get: { model.stravaMuteFollowers }, set: model.setStravaMuteFollowers
+            ))
+            if model.stravaMuteFollowers && model.stravaConnected && !model.stravaCanMute {
+                Button(AppLanguage.text("Zezwól Stravie na wyciszanie")) {
+                    Task { stravaAuthorizationError = await model.authorizeStravaMuting() }
+                }
+                .disabled(model.changingStrava || !model.syncing.isEmpty)
+                if let stravaAuthorizationError {
+                    Text(stravaAuthorizationError).font(.footnote).foregroundStyle(TrailColor.rust)
+                }
+            }
+            if model.holdsLegacyPrivateUploads {
+                Button(AppLanguage.text("Wznów wysyłkę do Stravy")) { confirmsLegacyStravaResume = true }
+                    .confirmationDialog(AppLanguage.text("Wznowić wysyłkę do Stravy?"),
+                                        isPresented: $confirmsLegacyStravaResume, titleVisibility: .visible) {
+                        Button(AppLanguage.text("Wznów wysyłkę do Stravy")) { model.resumeLegacyStravaUploads() }
+                        Button(AppLanguage.text("Anuluj"), role: .cancel) {}
+                    } message: {
+                        Text(AppLanguage.text("Spacery otrzymają widoczność ustawioną na Twoim koncie Strava."))
+                    }
+            }
             TextField(AppLanguage.text("Nazwa spaceru w Stravie"), text: stravaTitle(.walk), prompt: Text(ActivityKind.walk.defaultStravaTitle))
                 .accessibilityLabel(AppLanguage.text("Nazwa spaceru w Stravie"))
             TextField(AppLanguage.text("Nazwa wędrówki w Stravie"), text: stravaTitle(.hike), prompt: Text(ActivityKind.hike.defaultStravaTitle))
@@ -215,10 +237,9 @@ struct SettingsView: View {
             Label("Strava", systemImage: "arrow.triangle.2.circlepath")
         } footer: {
             Text(AppLanguage.text("Nazwy i próg dotyczą kolejnych zapisów. Puste pole przywraca domyślną nazwę. Ustaw 0 min, aby wyłączyć próg czasu."))
-            if model.stravaOnlyMe {
-                Text(AppLanguage.text("Spacery czekają w dzienniku. Przed każdą wysyłką potwierdź domyślną widoczność „Tylko Ty” na koncie Strava."))
-            } else {
-                Text(AppLanguage.text("Po wyłączeniu przełącznika nowe wysyłki używają ustawień prywatności Twojego konta Strava."))
+            Text(AppLanguage.text("ShibaWalk wycisza nowe spacery po zapisaniu ich w Stravie. Znikają z aktualności, a dostęp z profilu zależy od widoczności aktywności w Stravie."))
+            if model.holdsLegacyPrivateUploads {
+                Text(AppLanguage.text("Wysyłki są wstrzymane przez wcześniejsze ustawienie „Tylko Ty”."))
             }
         }
     }

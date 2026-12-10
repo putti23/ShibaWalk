@@ -9,6 +9,7 @@ final class Strava: NSObject, ASWebAuthenticationPresentationContextProviding {
         let clientID: String
         let clientSecret: String
         var token: Token
+        var allowsActivityEditing: Bool?
     }
 
     struct Token: Codable {
@@ -67,7 +68,7 @@ final class Strava: NSObject, ASWebAuthenticationPresentationContextProviding {
     }
 
     enum Failure: LocalizedError {
-        case configuration, authentication, scope, disconnected, wrongAthlete
+        case configuration, authentication, scope, missingMuteScope, muteNotConfirmed, disconnected, wrongAthlete
         case request(Int), tokenExchange(Int, String?), processing(String), invalidResponse, keychain(OSStatus)
 
         var errorDescription: String? {
@@ -75,6 +76,8 @@ final class Strava: NSObject, ASWebAuthenticationPresentationContextProviding {
             case .configuration: return AppLanguage.text("Wpisz numeryczny Client ID oraz Client Secret z panelu Strava.")
             case .authentication: return AppLanguage.text("Logowanie do Strava nie powiodło się. Spróbuj ponownie.")
             case .scope: return AppLanguage.text("Podczas logowania zezwól aplikacji na zapisywanie aktywności.")
+            case .missingMuteScope: return AppLanguage.text("Połącz ponownie Stravę i zezwól na odczyt aktywności, aby je wyciszać.")
+            case .muteNotConfirmed: return AppLanguage.text("Strava nie potwierdziła wyciszenia.")
             case .disconnected: return AppLanguage.text("Połącz konto Strava w ustawieniach.")
             case .wrongAthlete: return AppLanguage.text("Połącz konto Strava, z którego rozpoczęto wysyłkę tej aktywności.")
             case .request(401), .request(403): return AppLanguage.text("Strava odrzuciła dostęp. Połącz konto ponownie.")
@@ -108,6 +111,7 @@ final class Strava: NSObject, ASWebAuthenticationPresentationContextProviding {
     private var authAttempt: UUID?
     private(set) var credentials: Credentials?
     var connected: Bool { credentials != nil }
+    var canMute: Bool { credentials?.allowsActivityEditing == true }
     var athleteID: Int64? { credentials?.token.athlete?.id }
 
     override init() {
@@ -129,7 +133,13 @@ final class Strava: NSObject, ASWebAuthenticationPresentationContextProviding {
         }
     }
 
-    func connect(clientID: String, clientSecret: String) async throws {
+    func enableMuting() async throws {
+        guard let credentials else { throw Failure.disconnected }
+        try await connect(clientID: credentials.clientID, clientSecret: credentials.clientSecret,
+                          forMuting: true, expectedAthlete: credentials.token.athlete?.id)
+    }
+
+    func connect(clientID: String, clientSecret: String, forMuting: Bool = false, expectedAthlete: Int64? = nil) async throws {
         let clientID = clientID.trimmingCharacters(in: .whitespacesAndNewlines)
         let clientSecret = clientSecret.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let number = Int64(clientID), number > 0, !clientSecret.isEmpty else {
@@ -143,7 +153,7 @@ final class Strava: NSObject, ASWebAuthenticationPresentationContextProviding {
             URLQueryItem(name: "redirect_uri", value: callback.absoluteString),
             URLQueryItem(name: "response_type", value: "code"),
             URLQueryItem(name: "approval_prompt", value: "force"),
-            URLQueryItem(name: "scope", value: "activity:write"),
+            URLQueryItem(name: "scope", value: forMuting ? "activity:write,activity:read" : "activity:write"),
             URLQueryItem(name: "state", value: state)
         ]
 
@@ -155,17 +165,19 @@ final class Strava: NSObject, ASWebAuthenticationPresentationContextProviding {
               let code = items.first(where: { $0.name == "code" })?.value else {
             throw Failure.authentication
         }
-        let scopes = items.first(where: { $0.name == "scope" })?.value ?? ""
-        guard scopes.split(whereSeparator: { $0 == "," || $0.isWhitespace }).contains("activity:write") else {
-            throw Failure.scope
-        }
+        let scopes = (items.first(where: { $0.name == "scope" })?.value ?? "")
+            .split(whereSeparator: { $0 == "," || $0.isWhitespace })
+        guard scopes.contains("activity:write") else { throw Failure.scope }
+        let allowsEditing = scopes.contains("activity:read") || scopes.contains("activity:read_all")
+        if forMuting && !allowsEditing { throw Failure.missingMuteScope }
 
         let token = try await exchange([
             "client_id": clientID, "client_secret": clientSecret,
             "code": code, "grant_type": "authorization_code"
         ])
-        guard token.athlete != nil else { throw Failure.invalidResponse }
-        try store(Credentials(clientID: clientID, clientSecret: clientSecret, token: token))
+        guard let athlete = token.athlete else { throw Failure.invalidResponse }
+        if let expectedAthlete, athlete.id != expectedAthlete { throw Failure.wrongAthlete }
+        try store(Credentials(clientID: clientID, clientSecret: clientSecret, token: token, allowsActivityEditing: allowsEditing))
     }
 
     func disconnect() throws {
@@ -174,11 +186,10 @@ final class Strava: NSObject, ASWebAuthenticationPresentationContextProviding {
         credentials = nil
     }
 
-    func createUpload(walk: Walk, file: Data, onlyMe: Bool) async throws -> Upload {
+    func createUpload(walk: Walk, file: Data) async throws -> Upload {
         let boundary = "ShibaWalk-\(UUID().uuidString)"
         var body = Data()
-        var fields = [("name", walk.stravaTitle ?? walk.kind.title), ("data_type", "fit"), ("external_id", walk.externalID)]
-        if onlyMe { fields.append(("visibility", "only_me")) }
+        let fields = [("name", walk.stravaTitle ?? walk.kind.title), ("data_type", "fit"), ("external_id", walk.externalID)]
         for (name, value) in fields {
             body.append(contentsOf: "--\(boundary)\r\nContent-Disposition: form-data; name=\"\(name)\"\r\n\r\n\(value)\r\n".utf8)
         }
@@ -191,6 +202,27 @@ final class Strava: NSObject, ASWebAuthenticationPresentationContextProviding {
         request.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
         request.httpBody = body
         return try await performAuthorized(request)
+    }
+
+    func muteActivity(_ id: Int64) async throws {
+        guard canMute else { throw Failure.missingMuteScope }
+        struct Mute: Codable {
+            let hideFromHome: Bool
+            enum CodingKeys: String, CodingKey { case hideFromHome = "hide_from_home" }
+        }
+        let url = api.appendingPathComponent("activities").appendingPathComponent(String(id))
+        var request = URLRequest(url: url)
+        request.httpMethod = "PUT"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("Bearer \(try await accessToken())", forHTTPHeaderField: "Authorization")
+        request.httpBody = try JSONEncoder().encode(Mute(hideFromHome: true))
+
+        let (data, response) = try await network.data(for: request)
+        guard let http = response as? HTTPURLResponse else { throw Failure.invalidResponse }
+        guard (200..<300).contains(http.statusCode) else { throw Failure.request(http.statusCode) }
+        guard (try? JSONDecoder().decode(Mute.self, from: data))?.hideFromHome == true else {
+            throw Failure.muteNotConfirmed
+        }
     }
 
     func checkUpload(_ id: String) async throws -> Upload {

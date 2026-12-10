@@ -294,6 +294,7 @@ struct Walk: Codable, Identifiable {
     var syncStatus: SyncStatus = .pending
     var uploadID: String?
     var stravaID: Int64?
+    var stravaMutePending: Bool?
     var athleteID: Int64?
     var syncMessage: String?
     var retryOnConnection: Bool = false
@@ -308,7 +309,10 @@ struct Walk: Codable, Identifiable {
     var distance: Double { points.last?.distance ?? 0 }
     var minimumUploadMinutes: Int { uploadMinimumMinutes ?? Self.defaultMinimumUploadMinutes }
     var meetsUploadMinimum: Bool { elapsed >= Double(minimumUploadMinutes) * 60 }
-    var canSync: Bool { syncStatus != .synced && (meetsUploadMinimum || uploadID != nil || stravaRequestedManually == true) }
+    var canSync: Bool {
+        syncStatus != .synced && (meetsUploadMinimum || uploadID != nil || stravaRequestedManually == true
+                                  || (stravaID != nil && stravaMutePending == true))
+    }
     var isLocalOnly: Bool { syncStatus != .synced && !canSync }
     var externalID: String { "shibawalk-\(id.uuidString.lowercased()).fit" }
 }
