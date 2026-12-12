@@ -430,3 +430,17 @@
 "Spacer jest w Stravie. Wyciszenie nie powiodło się. %@" = "The walk is on Strava. Muting failed. %@";
 "Ponów wyciszenie" = "Retry muting";
 "Ponów wyciszenie w Stravie" = "Retry muting on Strava";
+"Edytuj czas i dystans" = "Edit time and distance";
+"Dystans (km)" = "Distance (km)";
+"Godziny" = "Hours";
+"Minuty" = "Minutes";
+"Sekundy" = "Seconds";
+"Zmiany nie aktualizują wcześniej zsynchronizowanych kopii spaceru." = "Edits do not update previously synced copies of this walk.";
+"Możesz edytować tylko własny spacer zapisany na tym iPhonie." = "You can only edit your own walks saved on this iPhone.";
+"Sprawdź wpisany czas i dystans." = "Check the time and distance you entered.";
+"Nie udało się zapisać zmian w spacerze." = "Could not save your changes to the walk.";
+"Brak punktu GPS o wystarczającej dokładności po 45 sekundach automatycznego nagrywania." = "No GPS point accurate enough to record after 45 seconds of automatic recording.";
+"Brak dokładnego dostępu do lokalizacji po autostarcie." = "Precise location is unavailable after automatic start.";
+"Spacer rozpoczęty automatycznie zakończył się bez zapisanego punktu GPS." = "The automatically started walk ended without recording a GPS point.";
+"Brak aktualnego punktu GPS do sprawdzenia strefy startu." = "No recent GPS point to check the start zone.";
+"Brak dokładnego dostępu do lokalizacji przed autostartem." = "Precise location is unavailable before automatic start.";

@@ -61,6 +61,7 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
     private static let minimumUploadKey = "shibawalk.minimumUploadMinutes"
     private static let legacyStravaPrivacyKey = "shibawalk.stravaOnlyMe"
     private static let stravaMuteFollowersKey = "shibawalk.stravaMuteFollowers"
+    private static let firstGPSWarningMessage = "Brak punktu GPS o wystarczającej dokładności po 45 sekundach automatycznego nagrywania."
     private static let routeLog = Logger(subsystem: "pl.shibawalk.personal", category: "route")
     private let homeRegionID = "shibawalk.home"
     private var started = false
@@ -70,6 +71,7 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
     private var recordsLocation = false
     private var alwaysAuthorizationSession: AnyObject?
     private var liveLocationTask: Task<Void, Never>?
+    private var firstGPSWarning: Task<Void, Never>?
     private var homeRegion: CLCircularRegion?
     private var isAtHome = false
     private var homeCheckStartedAt: Date?
@@ -546,6 +548,9 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
         } catch {
             notice = AppLanguage.text("Spacer zapisano. Nie udało się usunąć zapisu roboczego.")
         }
+        if draft.awaitsFirstGPSPoint {
+            log("Spacer rozpoczęty automatycznie zakończył się bez zapisanego punktu GPS.")
+        }
         log(reason)
         endRecording()
         if walk.canSync { syncAvailable() }
@@ -584,7 +589,39 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
         evaluateSteps()
     }
 
-    func canUseStrava(_ walk: Walk) -> Bool { localWalks.contains { $0.id == walk.id } }
+    func isLocal(_ walk: Walk) -> Bool { localWalks.contains { $0.historyID == walk.historyID } }
+
+    func isSyncingMetrics(_ id: UUID) -> Bool {
+        syncing.contains(id) || fitnessSyncing.contains(id) || sharing.uploadingWalks.contains(id)
+    }
+
+    func hasSyncedMetrics(_ walk: Walk) -> Bool {
+        walk.stravaID != nil || walk.uploadID != nil || walk.syncStatus == .synced
+            || walk.fitnessExport.map { $0 != .pending } == true || sharing.isUploaded(walk)
+    }
+
+    func editWalk(_ id: UUID, elapsed: TimeInterval?, distance: Double?) -> String? {
+        guard var walk = localWalks.first(where: { $0.id == id }),
+              sharing.isOwn(walk), !sharing.pendingDelete(id), !sharing.accountResetPending else {
+            return AppLanguage.text("Możesz edytować tylko własny spacer zapisany na tym iPhonie.")
+        }
+        guard !isSyncingMetrics(id) else {
+            return AppLanguage.text("Poczekaj na zakończenie synchronizacji i spróbuj ponownie.")
+        }
+        guard elapsed.map(Walk.editableElapsed.contains) ?? true,
+              distance.map(Walk.editableDistance.contains) ?? true else {
+            return AppLanguage.text("Sprawdź wpisany czas i dystans.")
+        }
+        if let elapsed { walk.editedElapsed = elapsed == walk.recordedElapsed ? nil : elapsed }
+        if let distance { walk.editedDistance = distance == walk.recordedDistance ? nil : distance }
+        do { try save(walk) }
+        catch { return AppLanguage.text("Nie udało się zapisać zmian w spacerze.") }
+
+        if walk.syncStatus == .pending { syncAvailable(only: id) }
+        exportFitnessQueue()
+        sharing.kick()
+        return nil
+    }
 
     func deleteWalk(_ id: UUID) -> String? {
         guard !syncing.contains(id) else { return AppLanguage.text("Poczekaj na zakończenie synchronizacji i spróbuj ponownie.") }
@@ -627,6 +664,33 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
         } catch {
             Self.routeLog.error("Could not save the activity log.")
         }
+    }
+
+    private func updateFirstGPSWarning() {
+        firstGPSWarning?.cancel()
+        firstGPSWarning = nil
+        guard let draft = current, let delay = draft.firstGPSWarningDelay(at: Date()) else { return }
+        guard isLocationAllowed, preciseLocation else {
+            logMissingFirstGPS(for: draft.id, "Brak dokładnego dostępu do lokalizacji po autostarcie.")
+            return
+        }
+        if delay == 0 {
+            logMissingFirstGPS(for: draft.id, Self.firstGPSWarningMessage)
+            return
+        }
+        firstGPSWarning = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(delay)) }
+            catch { return }
+            self?.updateFirstGPSWarning()
+        }
+    }
+
+    private func logMissingFirstGPS(for id: UUID, _ message: String) {
+        guard var draft = current, draft.id == id, draft.awaitsFirstGPSPoint, !draft.isPaused else { return }
+        draft.loggedMissingInitialGPS = true
+        current = draft
+        saveDraft(draft)
+        log(message)
     }
 
     private func logBlockedStart(_ reason: String) {
@@ -776,6 +840,8 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
                 if let fix = locations.last, fix.timestamp >= startedAt,
                    abs(fix.timestamp.timeIntervalSinceNow) < 15 {
                     confirmAutoStart(with: fix)
+                } else {
+                    logBlockedStart("Brak aktualnego punktu GPS do sprawdzenia strefy startu.")
                 }
             }
             return
@@ -783,6 +849,7 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
         guard !draft.isPaused else { return }
         let count = draft.points.count
         let wasOutside = draft.outsideHome
+        var loggedLateFirstGPS = false
         for fix in locations where fix.timestamp >= draft.runningSince && fix.timestamp <= Date() {
             let point = RoutePoint(
                 date: fix.timestamp,
@@ -790,7 +857,13 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
                 altitude: fix.verticalAccuracy >= 0 ? fix.altitude : nil,
                 accuracy: fix.horizontalAccuracy
             )
+            let firstGPSWasLate = draft.firstGPSWarningDelay(at: point.date) == 0
             draft.add(point)
+            if firstGPSWasLate, !draft.points.isEmpty {
+                draft.loggedMissingInitialGPS = true
+                loggedLateFirstGPS = true
+                log(Self.firstGPSWarningMessage)
+            }
             let isFresh = abs(fix.timestamp.timeIntervalSinceNow) < 25
             if isFresh && draft.observeHome(point, settings: settings)
                 && draft.automaticFinishFloor(at: fix.timestamp) != nil {
@@ -801,7 +874,11 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
         }
         if draft.points.count != count || wasOutside != draft.outsideHome {
             current = draft
-            if wasOutside != draft.outsideHome || Date().timeIntervalSince(lastDraftSave) >= 12 {
+            if count == 0, !draft.points.isEmpty {
+                firstGPSWarning?.cancel()
+                firstGPSWarning = nil
+            }
+            if loggedLateFirstGPS || wasOutside != draft.outsideHome || Date().timeIntervalSince(lastDraftSave) >= 12 {
                 saveDraft(draft)
                 updateLiveActivity()
             }
@@ -833,8 +910,14 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
     }
 
     func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
+        let checkingStartZone = homeCheckStartedAt != nil
         homeCheckStartedAt = nil
         refreshPermissions()
+        if checkingStartZone {
+            logBlockedStart(isLocationAllowed && preciseLocation
+                            ? "Brak aktualnego punktu GPS do sprawdzenia strefy startu."
+                            : "Brak dokładnego dostępu do lokalizacji przed autostartem.")
+        }
         applyTracking()
     }
 
@@ -853,8 +936,11 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
     }
 
     private func confirmAutoStart(with fix: CLLocation) {
-        guard detectsSteps, mayStartOnCurrentNetwork(),
-              CLLocationCoordinate2DIsValid(fix.coordinate) else { return }
+        guard detectsSteps, mayStartOnCurrentNetwork() else { return }
+        guard CLLocationCoordinate2DIsValid(fix.coordinate), fix.horizontalAccuracy >= 0 else {
+            logBlockedStart("Brak aktualnego punktu GPS do sprawdzenia strefy startu.")
+            return
+        }
         let coordinate = Coordinate(latitude: fix.coordinate.latitude, longitude: fix.coordinate.longitude)
         guard !isAtHome, settings.permitsAutoStart(at: coordinate, accuracy: fix.horizontalAccuracy) else {
             logBlockedStart("Poza dozwolonym obszarem lub niepewna pozycja przy granicy strefy.")
@@ -879,7 +965,13 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
         guard started else { return }
         let canRecord = current?.isPaused == false && isLocationAllowed && preciseLocation
         let detects = detectsSteps
-        if !detects || current != nil { cancelHomeCheck() }
+        if !detects || current != nil {
+            if current == nil, homeCheckStartedAt != nil, (!isLocationAllowed || !preciseLocation) {
+                logBlockedStart("Brak dokładnego dostępu do lokalizacji przed autostartem.")
+            }
+            cancelHomeCheck()
+        }
+        updateFirstGPSWarning()
         let automaticRecording = canRecord && current?.automatic == true
         updateAlwaysAuthorization(needed: locationStatus == .authorizedAlways && (detects || automaticRecording))
         if recordsLocation != canRecord {

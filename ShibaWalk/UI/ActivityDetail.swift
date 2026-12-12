@@ -14,6 +14,8 @@ struct ActivityDetail: View {
     @State private var confirmsDeletion = false
     @State private var deletionError: String?
     @State private var exportError: String?
+    @State private var showsMetricsEditor = false
+    @State private var editedMetrics = false
 
     var body: some View {
         NavigationStack {
@@ -21,7 +23,10 @@ struct ActivityDetail: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 18) {
                         summary(walk)
-                        if model.sharing.isOwn(walk), walk.routeSegments.contains(where: { $0.count >= 2 }) {
+                        let isOwn = model.sharing.isOwn(walk)
+                        let isEditable = isOwn && model.isLocal(walk)
+                        if isEditable { editAction(walk) }
+                        if isOwn, walk.routeSegments.contains(where: { $0.count >= 2 }) {
                             NavigationLink {
                                 PublishWalkView(store: model.sharing, walk: walk)
                             } label: {
@@ -30,11 +35,9 @@ struct ActivityDetail: View {
                             .buttonStyle(TrailButton())
                             .accessibilityIdentifier("open-route-publisher")
                         }
-                        if model.sharing.isOwn(walk), model.canUseStrava(walk) {
-                            exportActions(walk)
-                        }
+                        if isEditable { exportActions(walk) }
                         route(walk)
-                        if model.sharing.isOwn(walk) { deleteButton }
+                        if isOwn { deleteButton }
                     }
                     .padding(22)
                     .frame(maxWidth: 570)
@@ -58,6 +61,15 @@ struct ActivityDetail: View {
                     }
             }
         }
+        .sheet(isPresented: $showsMetricsEditor) {
+            if let walk = activity {
+                WalkMetricsEditor(walk: walk, hasSyncedMetrics: model.hasSyncedMetrics(walk)) { elapsed, distance in
+                    if let error = model.editWalk(walk.id, elapsed: elapsed, distance: distance) { return error }
+                    editedMetrics = true
+                    return nil
+                }
+            }
+        }
         .confirmationDialog(AppLanguage.text("Usunąć aktywność?"), isPresented: $confirmsDeletion, titleVisibility: .visible) {
             Button(AppLanguage.text("Usuń z dziennika"), role: .destructive) {
                 if let error = model.deleteWalk(walkID) { deletionError = error }
@@ -75,6 +87,26 @@ struct ActivityDetail: View {
             Button("OK", role: .cancel) { deletionError = nil }
         } message: {
             Text(deletionError ?? "")
+        }
+    }
+
+    private func editAction(_ walk: Walk) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Button {
+                showsMetricsEditor = true
+            } label: {
+                Label(AppLanguage.text("Edytuj czas i dystans"), systemImage: "pencil")
+                    .frame(maxWidth: .infinity, minHeight: 44)
+            }
+            .buttonStyle(.bordered)
+            .disabled(model.isSyncingMetrics(walk.id))
+
+            if (walk.hasEditedMetrics || editedMetrics), model.hasSyncedMetrics(walk) {
+                Label(AppLanguage.text("Zmiany nie aktualizują wcześniej zsynchronizowanych kopii spaceru."),
+                      systemImage: "info.circle")
+                    .font(.footnote)
+                    .foregroundStyle(TrailColor.muted)
+            }
         }
     }
 
@@ -206,5 +238,105 @@ struct ActivityDetail: View {
                     .foregroundStyle(TrailColor.muted)
             }
         }
+    }
+}
+
+
+private struct WalkMetricsEditor: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var hours: String
+    @State private var minutes: String
+    @State private var seconds: String
+    @State private var kilometers: String
+    @State private var saveError: String?
+    private let initialSeconds: Int
+    private let initialKilometers: String
+    private let hasSyncedMetrics: Bool
+    private let save: (TimeInterval?, Double?) -> String?
+
+    init(walk: Walk, hasSyncedMetrics: Bool, save: @escaping (TimeInterval?, Double?) -> String?) {
+        initialSeconds = Int(walk.elapsed)
+        initialKilometers = (walk.distance / 1_000).formatted(
+            .number.grouping(.never).precision(.fractionLength(0...6)).locale(AppLanguage.locale)
+        )
+        _hours = State(initialValue: String(initialSeconds / 3_600))
+        _minutes = State(initialValue: String(initialSeconds / 60 % 60))
+        _seconds = State(initialValue: String(initialSeconds % 60))
+        _kilometers = State(initialValue: initialKilometers)
+        self.hasSyncedMetrics = hasSyncedMetrics
+        self.save = save
+    }
+
+    private var duration: Int? {
+        guard let h = Int(hours), (0...999).contains(h),
+              let m = Int(minutes), (0...59).contains(m),
+              let s = Int(seconds), (0...59).contains(s) else { return nil }
+        return h * 3_600 + m * 60 + s
+    }
+
+    private func meters(_ input: String) -> Double? {
+        Double(input.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: ",", with: "."))
+            .map { $0 * 1_000 }
+    }
+
+    private var validEdits: Bool {
+        guard let duration, let distance = meters(kilometers) else { return false }
+        let elapsedChanged = duration != initialSeconds
+        let distanceChanged = distance != meters(initialKilometers)
+        return (elapsedChanged || distanceChanged)
+            && (!elapsedChanged || Walk.editableElapsed.contains(Double(duration)))
+            && (!distanceChanged || Walk.editableDistance.contains(distance))
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section(AppLanguage.text("Czas")) {
+                    numberField("Godziny", text: $hours)
+                    numberField("Minuty", text: $minutes)
+                    numberField("Sekundy", text: $seconds)
+                }
+                Section {
+                    LabeledContent(AppLanguage.text("Dystans (km)")) {
+                        TextField(AppLanguage.text("Dystans (km)"), text: $kilometers)
+                            .keyboardType(.decimalPad)
+                            .multilineTextAlignment(.trailing)
+                    }
+                } footer: {
+                    if hasSyncedMetrics {
+                        Text(AppLanguage.text("Zmiany nie aktualizują wcześniej zsynchronizowanych kopii spaceru."))
+                    }
+                }
+                if let saveError {
+                    Text(saveError).foregroundStyle(TrailColor.rust)
+                }
+            }
+            .navigationTitle(AppLanguage.text("Edytuj czas i dystans"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(AppLanguage.text("Anuluj")) { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(AppLanguage.text("Zapisz")) { commit() }.disabled(!validEdits)
+                }
+            }
+        }
+    }
+
+    private func numberField(_ title: String, text: Binding<String>) -> some View {
+        LabeledContent(AppLanguage.text(title)) {
+            TextField(AppLanguage.text(title), text: text)
+                .keyboardType(.numberPad)
+                .multilineTextAlignment(.trailing)
+        }
+    }
+
+    private func commit() {
+        guard validEdits, let duration, let distance = meters(kilometers) else { return }
+        let elapsedEdit = duration == initialSeconds ? nil : Double(duration)
+        let distanceEdit = distance == meters(initialKilometers) ? nil : distance
+        if let error = save(elapsedEdit, distanceEdit) { saveError = error }
+        else { dismiss() }
     }
 }

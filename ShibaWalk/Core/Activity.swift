@@ -175,6 +175,7 @@ struct Recording: Codable {
     var outsideHome = false
     var pauses: [RecordingPause]?
     var pendingWiFiFinish: Bool?
+    var loggedMissingInitialGPS: Bool?
     var sharingAssignment: WalkSharingAssignment?
     var referenceRoute: RouteReference?
     var dogProfileID: UUID?
@@ -187,6 +188,13 @@ struct Recording: Codable {
     }
 
     var distance: Double { points.last?.distance ?? 0 }
+
+    var awaitsFirstGPSPoint: Bool { automatic && points.isEmpty && loggedMissingInitialGPS != true }
+
+    func firstGPSWarningDelay(at date: Date) -> TimeInterval? {
+        guard awaitsFirstGPSPoint, !isPaused else { return nil }
+        return max(0, 45 - elapsed(at: date))
+    }
 
     var isPaused: Bool { pauses?.last.map { $0.ended == nil } ?? false }
     var runningSince: Date { pauses?.last?.ended ?? started }
@@ -302,11 +310,62 @@ struct Walk: Codable, Identifiable {
     var fitnessExport: FitnessExport?
     var dogProfileID: UUID?
     var stravaRequestedManually: Bool?
+    var editedElapsed: TimeInterval?
+    var editedDistance: Double?
+
+    static let editableElapsed = 1.0...3_599_999.0
+    static let editableDistance = 0.0...42_949_000.0
 
     var intervals: [DateInterval] { recordingIntervals(from: started, until: ended, pauses: pauses ?? []) }
-    var elapsed: TimeInterval { intervals.reduce(0) { $0 + $1.duration } }
+    var recordedElapsed: TimeInterval { intervals.reduce(0) { $0 + $1.duration } }
+    var elapsed: TimeInterval { editedElapsed ?? recordedElapsed }
     var routeSegments: [[RoutePoint]] { splitRoute(points, pauses: pauses ?? []) }
-    var distance: Double { points.last?.distance ?? 0 }
+    var recordedDistance: Double { points.last?.distance ?? 0 }
+    var distance: Double { editedDistance ?? recordedDistance }
+    var hasEditedMetrics: Bool { editedElapsed != nil || editedDistance != nil }
+
+    var exportEnd: Date {
+        guard let editedElapsed else { return ended }
+        let active = recordedElapsed
+        let wallTime = ended.timeIntervalSince(started)
+        return started.addingTimeInterval(active > 0 ? editedElapsed / active * wallTime : editedElapsed)
+    }
+
+    private func exportDate(_ date: Date, until end: Date) -> Date {
+        let wallTime = ended.timeIntervalSince(started)
+        guard end != ended, wallTime > 0 else { return date }
+        let fraction = date.timeIntervalSince(started) / wallTime
+        return started.addingTimeInterval(fraction * end.timeIntervalSince(started))
+    }
+
+    var exportPauses: [RecordingPause] {
+        let end = exportEnd
+        let pauses = pauses ?? []
+        guard editedElapsed != nil else { return pauses }
+        guard recordedElapsed > 0 else { return [] }
+        return pauses.map {
+            RecordingPause(started: exportDate($0.started, until: end),
+                           ended: $0.ended.map { exportDate($0, until: end) })
+        }
+    }
+
+    var exportIntervals: [DateInterval] {
+        recordingIntervals(from: started, until: exportEnd, pauses: exportPauses)
+    }
+
+    func exportPoints(until end: Date) -> [RoutePoint] {
+        guard end != ended || editedDistance != nil else { return points }
+        let measured = recordedDistance
+        return points.map { point in
+            RoutePoint(date: exportDate(point.date, until: end), coordinate: point.coordinate,
+                       altitude: point.altitude, accuracy: point.accuracy,
+                       distance: measured > 0 ? point.distance / measured * distance : 0)
+        }
+    }
+
+    func exportHeart(_ sample: HeartSample) -> HeartSample {
+        HeartSample(date: exportDate(sample.date, until: exportEnd), bpm: sample.bpm)
+    }
     var minimumUploadMinutes: Int { uploadMinimumMinutes ?? Self.defaultMinimumUploadMinutes }
     var meetsUploadMinimum: Bool { elapsed >= Double(minimumUploadMinutes) * 60 }
     var canSync: Bool {

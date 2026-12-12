@@ -4,9 +4,9 @@ enum FIT {
     static func encode(_ walk: Walk, heart: [HeartSample]) -> Data {
         var builder = Builder()
         let start = timestamp(walk.started)
-        let end = timestamp(walk.ended)
+        let end = timestamp(walk.exportEnd)
         let duration = scaled(walk.elapsed, by: 1_000)
-        let elapsed = scaled(walk.ended.timeIntervalSince(walk.started), by: 1_000)
+        let elapsed = scaled(walk.exportEnd.timeIntervalSince(walk.started), by: 1_000)
         let distance = scaled(walk.distance, by: 100)
 
         let manufacturer: UInt32 = 255 // FIT's development manufacturer ID.
@@ -22,7 +22,7 @@ enum FIT {
         builder.add(6, values: [start, 0, manufacturer, product])
 
         builder.define(1, message: 21, fields: [Field(253, .uint32), Field(0, .enum), Field(1, .enum)])
-        let intervals = walk.intervals
+        let intervals = walk.exportIntervals
         var events: [(time: UInt32, type: UInt32)] = []
         for (index, interval) in intervals.enumerated() {
             let stop: UInt32 = index == intervals.count - 1 ? 4 : 1
@@ -91,14 +91,16 @@ enum FIT {
         var records: [UInt32: TrackRecord] = [
             timestamp(walk.started): TrackRecord(distance: 0)
         ]
-        let intervals = walk.intervals
-        records[timestamp(intervals.last?.end ?? walk.ended)] = TrackRecord(distance: walk.distance)
-        for point in walk.points {
+        let intervals = walk.exportIntervals
+        let last = timestamp(intervals.last?.end ?? walk.exportEnd)
+        if walk.editedDistance == nil { records[last] = TrackRecord(distance: walk.distance) }
+        for point in walk.exportPoints(until: walk.exportEnd) {
             let time = timestamp(point.date)
             records[time, default: TrackRecord()].point = point
             records[time, default: TrackRecord()].distance = point.distance
         }
-        for sample in heart where intervals.contains(where: { $0.contains(sample.date) })
+        if walk.editedDistance != nil { records[last, default: TrackRecord()].distance = walk.distance }
+        for sample in heart.map(walk.exportHeart) where intervals.contains(where: { $0.contains(sample.date) })
             && (1...254).contains(sample.bpm) {
             records[timestamp(sample.date), default: TrackRecord()].heart = sample.bpm
         }

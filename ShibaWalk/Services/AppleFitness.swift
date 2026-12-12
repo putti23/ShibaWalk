@@ -74,10 +74,11 @@ final class AppleFitness {
         do {
             try await builder.beginCollection(at: walk.started)
             try await builder.addMetadata([HKMetadataKeySyncIdentifier: identifier, HKMetadataKeySyncVersion: 1])
-            let events = (walk.pauses ?? []).flatMap { pause -> [HKWorkoutEvent] in
-                guard pause.started >= walk.started, pause.started < walk.ended else { return [] }
+            let endDate = walk.exportEnd
+            let events = walk.exportPauses.flatMap { pause -> [HKWorkoutEvent] in
+                guard pause.started >= walk.started, pause.started < endDate else { return [] }
                 var marks = [HKWorkoutEvent(type: .pause, dateInterval: DateInterval(start: pause.started, duration: 0), metadata: nil)]
-                if let end = pause.ended, end > pause.started, end < walk.ended {
+                if let end = pause.ended, end > pause.started, end < endDate {
                     marks.append(HKWorkoutEvent(type: .resume, dateInterval: DateInterval(start: end, duration: 0), metadata: nil))
                 }
                 return marks
@@ -85,11 +86,11 @@ final class AppleFitness {
             if !events.isEmpty { try await builder.addWorkoutEvents(events) }
             if walk.distance > 0 {
                 let distance = HKQuantitySample(type: distanceType, quantity: HKQuantity(unit: .meter(), doubleValue: walk.distance),
-                                                start: walk.started, end: walk.ended)
+                                                start: walk.started, end: endDate)
                 try await builder.addSamples([distance])
             }
             try Task.checkCancellation()
-            try await builder.endCollection(at: walk.ended)
+            try await builder.endCollection(at: endDate)
             guard let workout = try await builder.finishWorkout() else { throw Failure.workoutMissing }
             return workout
         } catch {
@@ -105,9 +106,10 @@ final class AppleFitness {
         if try await !routeQuery.result(for: store).isEmpty { return }
 
         let route = HKWorkoutRouteBuilder(healthStore: store, device: .local())
-        for start in stride(from: 0, to: walk.points.count, by: 500) {
+        let points = walk.exportPoints(until: workout.endDate)
+        for start in stride(from: 0, to: points.count, by: 500) {
             try Task.checkCancellation()
-            let locations = walk.points[start..<min(walk.points.count, start + 500)].map { point in
+            let locations = points[start..<min(points.count, start + 500)].map { point in
                 CLLocation(coordinate: CLLocationCoordinate2D(latitude: point.coordinate.latitude, longitude: point.coordinate.longitude),
                            altitude: point.altitude ?? 0, horizontalAccuracy: point.accuracy,
                            verticalAccuracy: -1, timestamp: point.date)

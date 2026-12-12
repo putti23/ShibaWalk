@@ -525,7 +525,7 @@ private struct ActivityRow: View {
                 }
                 Spacer(minLength: 0)
             }
-            if model.canUseStrava(walk), walk.syncStatus != .synced {
+            if model.isLocal(walk), walk.syncStatus != .synced {
                 stravaControls
             }
         }

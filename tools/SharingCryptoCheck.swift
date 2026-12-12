@@ -43,6 +43,25 @@ struct SharingCryptoCheck {
         let decoded = try SharingCrypto.decrypt(encrypted, id: walk.id, assignment: owner, key: key)
         precondition(decoded.points == walk.points && decoded.elapsed == walk.elapsed)
         precondition(decoded.stravaID == nil && decoded.athleteID == nil)
+        precondition(!decoded.hasEditedMetrics)
+
+        var edited = walk
+        edited.editedElapsed = 900
+        edited.editedDistance = 1_750
+        let restored = try JSONDecoder().decode(Walk.self, from: JSONEncoder().encode(edited))
+        precondition(restored.hasEditedMetrics && restored.elapsed == 900 && restored.distance == 1_750)
+        precondition(restored.stravaID == walk.stravaID && restored.points == walk.points)
+        let editedCiphertext = try SharingCrypto.encrypt(edited, assignment: owner, key: key)
+        let received = try SharingCrypto.decrypt(editedCiphertext, id: edited.id, assignment: owner, key: key)
+        precondition(received.elapsed == 900 && received.distance == 1_750)
+        precondition(received.points == walk.points && received.ended == walk.ended)
+        precondition(received.exportEnd == now.addingTimeInterval(900))
+        precondition(received.exportIntervals.reduce(0) { $0 + $1.duration } == 900)
+
+        let noGPS = Walk(id: UUID(), kind: .walk, started: now, ended: now, points: [],
+                         uploadMinimumMinutes: 10, editedElapsed: 1_200, editedDistance: 1_900)
+        precondition(noGPS.canSync && noGPS.exportPoints(until: noGPS.exportEnd).isEmpty)
+        precondition(noGPS.exportIntervals.first?.duration == 1_200)
         for (id, assignment, testKey) in [(UUID(), owner, key),
                                         (walk.id, WalkSharingAssignment(dog: group, author: UUID()), key),
                                         (walk.id, owner, SharingCrypto.randomBytes())] {

@@ -59,6 +59,8 @@ enum SharingCrypto {
         let ended: Date
         let points: [RoutePoint]
         let pauses: [RecordingPause]?
+        let editedElapsed: TimeInterval?
+        let editedDistance: Double?
 
         init(walk: Walk) {
             kind = walk.kind
@@ -66,6 +68,8 @@ enum SharingCrypto {
             ended = walk.ended
             points = walk.points
             pauses = walk.pauses
+            editedElapsed = walk.editedElapsed
+            editedDistance = walk.editedDistance
         }
     }
 
@@ -131,6 +135,8 @@ enum SharingCrypto {
         try decoder.finalize()
         let payload = try JSONDecoder().decode(Payload.self, from: plain)
         guard payload.started <= payload.ended,
+              payload.editedElapsed.map(Walk.editableElapsed.contains) ?? true,
+              payload.editedDistance.map(Walk.editableDistance.contains) ?? true,
               payload.points.allSatisfy({ (-90...90).contains($0.coordinate.latitude) &&
                                          (-180...180).contains($0.coordinate.longitude) &&
                                          $0.distance.isFinite && (0...100_000_000).contains($0.distance) }) else {
@@ -138,6 +144,7 @@ enum SharingCrypto {
         }
         return Walk(id: id, kind: payload.kind, started: payload.started, ended: payload.ended,
                     points: payload.points, uploadMinimumMinutes: nil, pauses: payload.pauses,
-                    sharingAssignment: assignment)
+                    sharingAssignment: assignment, editedElapsed: payload.editedElapsed,
+                    editedDistance: payload.editedDistance)
     }
 }

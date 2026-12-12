@@ -90,6 +90,7 @@ final class WalkSharing: ObservableObject {
     @Published private(set) var error: String?
     @Published private(set) var syncError: String?
     @Published private(set) var lastSync: Date?
+    @Published private(set) var uploadingWalks: Set<UUID> = []
 
     private let productionAPI: SharingAPI?
     private let reviewAPI: SharingAPI?
@@ -735,6 +736,7 @@ final class WalkSharing: ObservableObject {
         var local = try readLocalWalks()
         var uploadFailed = false
         var uploadRecords: [[String: Any]] = []
+        var uploadIDs: Set<UUID> = []
         var hasMoreUploads = false
         var uploadBytes = 0
         for index in local.indices {
@@ -774,11 +776,14 @@ final class WalkSharing: ObservableObject {
                     "ended": hasPeriod ? walk.ended.formatted(timestamp) as Any : NSNull(),
                     "historical": assignment.historical == true
                 ])
+                uploadIDs.insert(walk.id)
                 uploadBytes += bytes
             } catch is CancellationError { throw CancellationError() }
             catch { uploadFailed = true }
         }
         if !uploadRecords.isEmpty {
+            uploadingWalks = uploadIDs
+            defer { uploadingWalks.removeAll() }
             do {
                 let results: [UploadResult] = try await api.call("put_walk_batch", credentials, ["p_records": uploadRecords])
                 try Task.checkCancellation()
