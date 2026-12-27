@@ -33,6 +33,11 @@ begin
   if public.sharing_dog_avatars(array['10000000-0000-4000-8000-000000000081'::uuid])->0->>'photo' is distinct from '/9j/' then
     raise exception 'owner avatar missing';
   end if;
+  begin
+    perform public.sharing_invite('10000000-0000-4000-8000-000000000081',repeat('c',64));
+    raise exception 'an archived dog accepted an invitation';
+  exception when insufficient_privilege then null;
+  end;
   if reviews->>'count' is distinct from '1' or reviews->>'my_stars' is distinct from '5'
       or jsonb_array_length(reviews->'entries') <> 1 then
     raise exception 'veterinarian rating replacement or pending review incorrect';

@@ -581,6 +581,10 @@ struct DogProfilesSettings: View {
                     }
                 }
             }
+            .task(id: store.selectableDogs.prefix(3).map(\.id)) {
+                let others = store.selectableDogs.prefix(3).map(\.id).filter { $0 != store.selectedDog }
+                await store.loadDogAvatars(others)
+            }
             if store.defaultDog != nil && store.supportsMultipleDogProfiles {
                 NavigationLink {
                     DogProfileEditor(store: store, present: present)

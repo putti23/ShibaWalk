@@ -244,8 +244,8 @@ private struct ShibaTabs: View {
                 .tabItem { Label(AppLanguage.text("Ustawienia"), systemImage: "gearshape.fill") }
                 .tag(Tab.settings)
         }
-        .onChange(of: model.sharing.groups.map(\.id), initial: true) { _, _ in
-            Task { await model.sharing.loadDogAvatars() }
+        .task(id: model.sharing.selectedDog) {
+            if let id = model.sharing.selectedDog { await model.sharing.loadDogAvatars([id]) }
         }
         .fullScreenCover(isPresented: $showsFollowMap) { LiveWalkView(model: model) }
     }
