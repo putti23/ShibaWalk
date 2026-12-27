@@ -30,18 +30,16 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
-                startSettings
                 DogProfilesSettings(store: model.sharing) { sheet = .sharing($0) }
+                startSettings
                 stopSettings
                 permissions
-                strava
+                synchronization
                 SharingSettings(store: model.sharing, settingUp: sheet?.settingUpSharing == true) { sharingSheet in
                     model.sharing.report(nil)
                     sheet = .sharing(sharingSheet)
                 }
                 accountSettings
-                heartRate
-                appleFitness
                 diagnostics
                 about
             }
@@ -100,25 +98,27 @@ struct SettingsView: View {
     private var startSettings: some View {
         Section {
             Toggle(AppLanguage.text("Włącz autostart"), isOn: setting(\.autoStart))
-            if model.sharing.selectableDogs.count > 1 || !model.sharing.hasAutoStartDog {
-                Picker(AppLanguage.text("Pies przypisany do autostartu"), selection: Binding(
-                    get: { model.sharing.autoStartDog }, set: { model.sharing.chooseAutoStartDog($0) }
-                )) {
-                    if !model.sharing.hasAutoStartDog {
-                        Text(AppLanguage.text("Wybierz psa")).tag(nil as UUID?)
-                    }
-                    ForEach(model.sharing.selectableDogs) { dog in
-                        Text(model.sharing.dogName(dog.id)).tag(Optional(dog.id))
+            if model.settings.autoStart {
+                if model.sharing.selectableDogs.count > 1 || !model.sharing.hasAutoStartDog {
+                    Picker(AppLanguage.text("Pies przypisany do autostartu"), selection: Binding(
+                        get: { model.sharing.autoStartDog }, set: { model.sharing.chooseAutoStartDog($0) }
+                    )) {
+                        if !model.sharing.hasAutoStartDog {
+                            Text(AppLanguage.text("Wybierz psa")).tag(nil as UUID?)
+                        }
+                        ForEach(model.sharing.selectableDogs) { dog in
+                            Text(model.sharing.dogName(dog.id)).tag(Optional(dog.id))
+                        }
                     }
                 }
-            }
-            Stepper(AppLanguage.text("Kroki do startu: %lld", Int(model.settings.startSteps)), value: setting(\.startSteps), in: 1...2_000)
-            Stepper(AppLanguage.text("Okno startu: %lld min", Int(model.settings.startMinutes)), value: setting(\.startMinutes), in: 1...20)
-            NavigationLink {
-                StartZonesView(model: model)
-            } label: {
-                let count = model.settings.startZones?.count ?? 0
-                LabeledContent(AppLanguage.text("Strefy startu"), value: count == 0 ? AppLanguage.text("Wszędzie") : "\(count)")
+                Stepper(AppLanguage.text("Kroki do startu: %lld", Int(model.settings.startSteps)), value: setting(\.startSteps), in: 1...2_000)
+                Stepper(AppLanguage.text("Okno startu: %lld min", Int(model.settings.startMinutes)), value: setting(\.startMinutes), in: 1...20)
+                NavigationLink {
+                    ZonesView(model: model)
+                } label: {
+                    let count = model.settings.startZones?.count ?? 0
+                    LabeledContent(AppLanguage.text("Strefy startu"), value: count == 0 ? AppLanguage.text("Wszędzie") : "\(count)")
+                }
             }
         } header: {
             Label(AppLanguage.text("Automatyczny Start"), systemImage: "play.circle")
@@ -129,20 +129,30 @@ struct SettingsView: View {
 
     private var stopSettings: some View {
         Section {
-            Toggle(AppLanguage.text("Zakończ po bezruchu"), isOn: setting(\.autoFinish))
-            Stepper(AppLanguage.text("Próg kroków: %lld", Int(model.settings.stopSteps)), value: setting(\.stopSteps), in: 1...2_000)
-            Stepper(AppLanguage.text("Okno bezruchu: %lld min", Int(model.settings.stopMinutes)), value: setting(\.stopMinutes), in: 1...30)
-            Toggle(AppLanguage.text("Zakończ po powrocie do domu"), isOn: setting(\.finishAtHome))
-            Button {
-                sheet = .home
-            } label: {
-                LabeledContent(AppLanguage.text("Punkt na mapie"), value: model.settings.home == nil ? AppLanguage.text("Wybierz") : AppLanguage.text("Ustawiony"))
-            }
-            Stepper(AppLanguage.text("Promień: %lld m", Int(model.settings.homeRadius)),
-                    value: setting(\.homeRadius), in: 25...1_000, step: 25)
-            if model.settings.home != nil {
-                Button(AppLanguage.text("Usuń punkt domu"), role: .destructive) {
-                    model.updateSettings { $0.home = nil }
+            Toggle(AppLanguage.text("Włącz automatyczne zakończenie"), isOn: setting(\.automaticEnd))
+            if model.settings.automaticEnd {
+                Toggle(AppLanguage.text("Zakończ po bezruchu"), isOn: setting(\.autoFinish))
+                if model.settings.autoFinish {
+                    Stepper(AppLanguage.text("Próg kroków: %lld", Int(model.settings.stopSteps)), value: setting(\.stopSteps), in: 1...2_000)
+                    Stepper(AppLanguage.text("Okno bezruchu: %lld min", Int(model.settings.stopMinutes)), value: setting(\.stopMinutes), in: 1...30)
+                }
+                Toggle(AppLanguage.text("Zakończ po powrocie do domu"), isOn: setting(\.finishAtHome))
+                Button {
+                    sheet = .home
+                } label: {
+                    LabeledContent(AppLanguage.text("Punkt na mapie"), value: model.settings.home == nil ? AppLanguage.text("Wybierz") : AppLanguage.text("Ustawiony"))
+                }
+                Stepper(AppLanguage.text("Promień: %lld m", Int(model.settings.homeRadius)),
+                        value: setting(\.homeRadius), in: 25...1_000, step: 25)
+                if model.settings.home != nil {
+                    Button(AppLanguage.text("Usuń punkt domu"), role: .destructive) {
+                        model.updateSettings { $0.home = nil }
+                    }
+                }
+                NavigationLink {
+                    ZonesView(model: model, ending: true)
+                } label: {
+                    LabeledContent(AppLanguage.text("Strefy zakończenia"), value: String(model.settings.finishZones?.count ?? 0))
                 }
             }
         } header: {
@@ -193,54 +203,54 @@ struct SettingsView: View {
         }
     }
 
-    private var strava: some View {
-        Section {
-            NavigationLink {
-                StravaSettings(model: model)
-            } label: {
-                LabeledContent(AppLanguage.text("Konto"), value: model.stravaConnected ? AppLanguage.text("Połączone") : AppLanguage.text("Niepołączone"))
-            }
-            Stepper(
-                value: Binding(get: { model.minimumUploadMinutes }, set: model.setMinimumUploadMinutes),
-                in: WalkModel.minimumUploadRange
-            ) {
-                LabeledContent(AppLanguage.text("Minimalny czas"), value: "\(model.minimumUploadMinutes) min")
-            }
-            .accessibilityIdentifier("strava-minimum-duration")
-            Toggle(AppLanguage.text("Nie informuj obserwujących"), isOn: Binding(
-                get: { model.stravaMuteFollowers }, set: model.setStravaMuteFollowers
-            ))
-            if model.stravaMuteFollowers && model.stravaConnected && !model.stravaCanMute {
-                Button(AppLanguage.text("Zezwól Stravie na wyciszanie")) {
-                    Task { stravaAuthorizationError = await model.authorizeStravaMuting() }
+    private var synchronization: some View {
+        Section(AppLanguage.text("Synchronizacja")) {
+            Toggle(AppLanguage.text("Automatyczna synchronizacja ze Stravą"), isOn: setting(\.automaticStrava))
+            if model.settings.automaticStrava {
+                NavigationLink {
+                    StravaSettings(model: model)
+                } label: {
+                    LabeledContent(AppLanguage.text("Konto Strava"), value: model.stravaConnected ? AppLanguage.text("Połączone") : AppLanguage.text("Niepołączone"))
                 }
-                .disabled(model.changingStrava || !model.syncing.isEmpty)
-                if let stravaAuthorizationError {
-                    Text(stravaAuthorizationError).font(.footnote).foregroundStyle(TrailColor.rust)
+                Stepper(
+                    value: Binding(get: { model.minimumUploadMinutes }, set: model.setMinimumUploadMinutes),
+                    in: WalkModel.minimumUploadRange
+                ) {
+                    LabeledContent(AppLanguage.text("Minimalny czas"), value: "\(model.minimumUploadMinutes) min")
                 }
-            }
-            if model.holdsLegacyPrivateUploads {
-                Button(AppLanguage.text("Wznów wysyłkę do Stravy")) { confirmsLegacyStravaResume = true }
-                    .confirmationDialog(AppLanguage.text("Wznowić wysyłkę do Stravy?"),
-                                        isPresented: $confirmsLegacyStravaResume, titleVisibility: .visible) {
-                        Button(AppLanguage.text("Wznów wysyłkę do Stravy")) { model.resumeLegacyStravaUploads() }
-                        Button(AppLanguage.text("Anuluj"), role: .cancel) {}
-                    } message: {
-                        Text(AppLanguage.text("Spacery otrzymają widoczność ustawioną na Twoim koncie Strava."))
+                .accessibilityIdentifier("strava-minimum-duration")
+                Toggle(AppLanguage.text("Nie informuj obserwujących"), isOn: Binding(
+                    get: { model.stravaMuteFollowers }, set: model.setStravaMuteFollowers
+                ))
+                if model.stravaMuteFollowers {
+                    Text(AppLanguage.text("ShibaWalk wycisza nowe spacery po zapisaniu ich w Stravie. Znikają z aktualności, a dostęp z profilu zależy od widoczności aktywności w Stravie."))
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+                if model.stravaMuteFollowers && model.stravaConnected && !model.stravaCanMute {
+                    Button(AppLanguage.text("Zezwól Stravie na wyciszanie")) {
+                        Task { stravaAuthorizationError = await model.authorizeStravaMuting() }
                     }
+                    .disabled(model.changingStrava || !model.syncing.isEmpty)
+                    if let stravaAuthorizationError {
+                        Text(stravaAuthorizationError).font(.footnote).foregroundStyle(TrailColor.rust)
+                    }
+                }
+                if model.holdsLegacyPrivateUploads {
+                    Button(AppLanguage.text("Wznów wysyłkę do Stravy")) { confirmsLegacyStravaResume = true }
+                        .confirmationDialog(AppLanguage.text("Wznowić wysyłkę do Stravy?"),
+                                            isPresented: $confirmsLegacyStravaResume, titleVisibility: .visible) {
+                            Button(AppLanguage.text("Wznów wysyłkę do Stravy")) { model.resumeLegacyStravaUploads() }
+                            Button(AppLanguage.text("Anuluj"), role: .cancel) {}
+                        } message: {
+                            Text(AppLanguage.text("Spacery otrzymają widoczność ustawioną na Twoim koncie Strava."))
+                        }
+                }
+                TextField(AppLanguage.text("Nazwa spaceru w Stravie"), text: stravaTitle(.walk), prompt: Text(ActivityKind.walk.defaultStravaTitle))
+                    .accessibilityLabel(AppLanguage.text("Nazwa spaceru w Stravie"))
+                TextField(AppLanguage.text("Nazwa wędrówki w Stravie"), text: stravaTitle(.hike), prompt: Text(ActivityKind.hike.defaultStravaTitle))
+                    .accessibilityLabel(AppLanguage.text("Nazwa wędrówki w Stravie"))
             }
-            TextField(AppLanguage.text("Nazwa spaceru w Stravie"), text: stravaTitle(.walk), prompt: Text(ActivityKind.walk.defaultStravaTitle))
-                .accessibilityLabel(AppLanguage.text("Nazwa spaceru w Stravie"))
-            TextField(AppLanguage.text("Nazwa wędrówki w Stravie"), text: stravaTitle(.hike), prompt: Text(ActivityKind.hike.defaultStravaTitle))
-                .accessibilityLabel(AppLanguage.text("Nazwa wędrówki w Stravie"))
-        } header: {
-            Label("Strava", systemImage: "arrow.triangle.2.circlepath")
-        } footer: {
-            Text(AppLanguage.text("Nazwy i próg dotyczą kolejnych zapisów. Puste pole przywraca domyślną nazwę. Ustaw 0 min, aby wyłączyć próg czasu."))
-            Text(AppLanguage.text("ShibaWalk wycisza nowe spacery po zapisaniu ich w Stravie. Znikają z aktualności, a dostęp z profilu zależy od widoczności aktywności w Stravie."))
-            if model.holdsLegacyPrivateUploads {
-                Text(AppLanguage.text("Wysyłki są wstrzymane przez wcześniejsze ustawienie „Tylko Ty”."))
-            }
+            appleFitnessControls
         }
     }
 
@@ -254,7 +264,7 @@ struct SettingsView: View {
                         Text(AppLanguage.text("ShibaWalk zapisuje trasy, ustawienia i do 100 ostatnich zdarzeń na urządzeniu. Krokomierz służy do wykrywania ruchu i zliczania kroków podczas nagrania. Położenie umożliwia zapis śladu GPS i sprawdzenie stref."))
                     }
                     Section("Strava") {
-                        Text(AppLanguage.text("Po połączeniu konta kwalifikujące się aktywności trafiają do Stravy wraz z nazwą, typem, czasem i trasą. Włączenie tętna dołącza dostępne próbki z aplikacji Zdrowie. Dane logowania do Stravy są przechowywane w pęku kluczy iPhone’a."))
+                        Text(AppLanguage.text("Po połączeniu konta kwalifikujące się aktywności trafiają do Stravy wraz z nazwą, typem, czasem i trasą. Dane logowania do Stravy są przechowywane w pęku kluczy iPhone’a."))
                     }
                     Section(AppLanguage.text("Współdzielenie spacerów")) {
                         NavigationLink(AppLanguage.text("Warunki i prywatność")) { SharingTermsView() }
@@ -278,46 +288,18 @@ struct SettingsView: View {
         return "\(version) (\(build))"
     }
 
-    private var heartRate: some View {
-        Section {
-            if model.hasHeartRate {
-                Toggle(AppLanguage.text("Dołącz tętno do wysyłki"), isOn: Binding(
-                    get: { model.settings.includeHeartRate },
-                    set: { enabled in
-                        if enabled { Task { await model.requestHeartRate() } }
-                        else { model.updateSettings { $0.includeHeartRate = false } }
-                    }
-                ))
-            } else {
-                LabeledContent(AppLanguage.text("Odczyt tętna"), value: AppLanguage.text("Wymaga HealthKit"))
+    @ViewBuilder private var appleFitnessControls: some View {
+        if model.hasAppleFitness {
+            Toggle(AppLanguage.text("Zapisuj spacery w Apple Fitness"), isOn: Binding(
+                get: { model.fitnessEnabled },
+                set: { enabled in Task { await model.setFitnessEnabled(enabled) } }
+            ))
+            .disabled(model.changingFitness)
+            if model.fitnessError && model.fitnessEnabled {
+                Button(AppLanguage.text("Ponów zapis w Apple Fitness")) { model.exportFitnessQueue() }
             }
-        } header: {
-            Label(AppLanguage.text("Zdrowie"), systemImage: "heart")
-        } footer: {
-            Text(model.hasHeartRate
-                 ? AppLanguage.text("Aktywność wyślemy z próbkami dostępnymi w Zdrowiu w momencie wysyłki.")
-                 : AppLanguage.text("Odczyt tętna jest dostępny w wariancie aplikacji z HealthKit."))
-        }
-    }
-
-    private var appleFitness: some View {
-        Section {
-            if model.hasAppleFitness {
-                Toggle(AppLanguage.text("Zapisuj spacery w Apple Fitness"), isOn: Binding(
-                    get: { model.fitnessEnabled },
-                    set: { enabled in Task { await model.setFitnessEnabled(enabled) } }
-                ))
-                .disabled(model.changingFitness)
-                if model.fitnessError && model.fitnessEnabled {
-                    Button(AppLanguage.text("Ponów zapis w Apple Fitness")) { model.exportFitnessQueue() }
-                }
-            } else {
-                LabeledContent("Apple Fitness", value: AppLanguage.text("Wymaga HealthKit"))
-            }
-        } header: {
-            Label("Apple Fitness", systemImage: "figure.walk")
-        } footer: {
-            Text(AppLanguage.text("Nowe spacery i wędrówki nagrane na tym iPhonie zapisują się w Zdrowiu wraz z dystansem i trasą. ShibaWalk sprawdza widoczne treningi, aby unikać duplikatów."))
+        } else {
+            LabeledContent("Apple Fitness", value: AppLanguage.text("Wymaga HealthKit"))
         }
     }
 
@@ -414,18 +396,21 @@ struct StravaSettings: View {
     }
 }
 
-private struct StartZonesView: View {
+private struct ZonesView: View {
     @ObservedObject var model: WalkModel
     @State private var selected: StartZone?
     @State private var addsZone = false
 
-    private var zones: [StartZone] { model.settings.startZones ?? [] }
+    var ending = false
+    private var zoneSetting: WritableKeyPath<DetectionSettings, [StartZone]?> { ending ? \.finishZones : \.startZones }
+    private var zones: [StartZone] { model.settings[keyPath: zoneSetting] ?? [] }
+    private var editorTitle: String { AppLanguage.text(ending ? "Strefa zakończenia" : "Strefa startu") }
 
     var body: some View {
         List {
             if zones.isEmpty {
-                ContentUnavailableView(AppLanguage.text("Autostart wszędzie"), systemImage: "map",
-                                       description: Text(AppLanguage.text("Dodaj obszar, aby ograniczyć miejsce rozpoczęcia.")))
+                ContentUnavailableView(AppLanguage.text(ending ? "Brak stref zakończenia" : "Autostart wszędzie"), systemImage: "map",
+                                       description: Text(AppLanguage.text(ending ? "Dodaj obszar, aby kończyć spacer po wejściu do niego." : "Dodaj obszar, aby ograniczyć miejsce rozpoczęcia.")))
             }
             ForEach(zones) { zone in
                 Button {
@@ -438,27 +423,27 @@ private struct StartZonesView: View {
             .onDelete { offsets in
                 var next = zones
                 next.remove(atOffsets: offsets)
-                model.updateSettings { $0.startZones = next.isEmpty ? nil : next }
+                model.updateSettings { $0[keyPath: zoneSetting] = next.isEmpty ? nil : next }
             }
         }
-        .navigationTitle(AppLanguage.text("Strefy startu"))
+        .navigationTitle(AppLanguage.text(ending ? "Strefy zakończenia" : "Strefy startu"))
         .toolbar {
             Button(AppLanguage.text("Dodaj strefę"), systemImage: "plus") { addsZone = true }
         }
         .sheet(isPresented: $addsZone) {
-            LocationPicker(point: nil, location: model.lastLocation, radius: 500, title: AppLanguage.text("Strefa startu"),
+            LocationPicker(point: nil, location: model.lastLocation, radius: 500, title: editorTitle,
                            name: AppLanguage.text("Strefa %lld", Int(zones.count + 1))) { point, radius, name in
                 model.updateSettings {
-                    $0.startZones = ($0.startZones ?? []) + [StartZone(name: name, center: point, radius: radius)]
+                    $0[keyPath: zoneSetting] = ($0[keyPath: zoneSetting] ?? []) + [StartZone(name: name, center: point, radius: radius)]
                 }
             }
         }
         .sheet(item: $selected) { zone in
-            LocationPicker(point: zone.center, location: nil, radius: zone.radius, title: AppLanguage.text("Strefa startu"),
+            LocationPicker(point: zone.center, location: nil, radius: zone.radius, title: editorTitle,
                            name: zone.name) { point, radius, name in
                 model.updateSettings {
-                    guard let index = $0.startZones?.firstIndex(where: { $0.id == zone.id }) else { return }
-                    $0.startZones?[index] = StartZone(id: zone.id, name: name, center: point, radius: radius)
+                    guard let index = $0[keyPath: zoneSetting]?.firstIndex(where: { $0.id == zone.id }) else { return }
+                    $0[keyPath: zoneSetting]?[index] = StartZone(id: zone.id, name: name, center: point, radius: radius)
                 }
             }
         }

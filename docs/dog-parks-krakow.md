@@ -6,7 +6,7 @@ Wersja 1.6 zawiera 39 lokalizacji w Krakowie i do 10 km od jego granicy administ
 
 Punkty wydzielono z [wyciągu OpenStreetMap dla Małopolski](https://download.geofabrik.de/europe/poland/malopolskie/) z 7 grudnia 2026 r., z obiektów oznaczonych `leisure=dog_park`. Odległości od [granicy Krakowa](https://www.openstreetmap.org/relation/449696) policzono w układzie metrycznym PUWG 1992. Pominięto miejsca prywatne, dostępne tylko klientom lub po uzyskaniu zgody. Sąsiednie strefy tego samego wybiegu przy Kolistej, Pisarka i Padniewskiego otrzymały po jednym znaczniku. Każda karta odsyła do obiektu źródłowego.
 
-Dane katalogu © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), udostępnione na licencji [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). [Katalog w formacie JSON](../ShibaWalk/Resources/dog-parks-krakow.json)
+Dane katalogu © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), udostępnione na licencji [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). [Katalog w formacie JSON](../ShibaWalk/Resources/dog-parks-poland.json)
 
 ## Opisy i zdjęcia
 

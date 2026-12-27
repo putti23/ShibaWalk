@@ -67,4 +67,4 @@ Opinie o wybiegach oraz komentarze i zdjęcia do tras są widoczne po moderacji.
 
 W **Ustawienia → Konto → Usuń wszystkie moje aktywności** możesz usunąć własne zakończone spacery, publikacje, wpisy, zdjęcia oraz oceny z ShibaWalk. Sekcja **Konto** pokazuje administratorowi również statystyki i kolejki moderacji.
 
-[Źródła i licencja katalogu wybiegów](docs/dog-parks-krakow.md)
+[Katalog wybiegów i weterynarzy w Polsce, źródła i licencja](docs/poland.md)

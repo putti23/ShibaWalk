@@ -61,6 +61,19 @@ struct DetectionSettings: Codable, Equatable {
     var finishAtHome = true
     var includeHeartRate = false
     var startZones: [StartZone]?
+    var finishZones: [StartZone]?
+    var automaticEndEnabled: Bool?
+    var stravaSyncEnabled: Bool?
+
+    var automaticEnd: Bool {
+        get { automaticEndEnabled ?? true }
+        set { automaticEndEnabled = newValue }
+    }
+
+    var automaticStrava: Bool {
+        get { stravaSyncEnabled ?? true }
+        set { stravaSyncEnabled = newValue }
+    }
     var walkStravaTitle: String?
     var hikeStravaTitle: String?
 
@@ -173,6 +186,7 @@ struct Recording: Codable {
     let automatic: Bool
     var points: [RoutePoint] = []
     var outsideHome = false
+    var outsideFinishZones: Set<UUID>?
     var pauses: [RecordingPause]?
     var pendingWiFiFinish: Bool?
     var loggedMissingInitialGPS: Bool?
@@ -258,6 +272,23 @@ struct Recording: Codable {
         guard (0...min(35, radius / 2)).contains(point.accuracy) else { return false }
         if distance - point.accuracy > radius + 10 { outsideHome = true }
         return outsideHome && distance + point.accuracy <= radius
+    }
+
+    mutating func enteredFinishZone(_ point: RoutePoint, zones: [StartZone]) -> StartZone? {
+        guard (0...40).contains(point.accuracy) else { return nil }
+        var outside = outsideFinishZones ?? []
+        for zone in zones {
+            let distance = zone.center.distance(to: point.coordinate)
+            if distance - point.accuracy > Double(zone.radius) {
+                outside.insert(zone.id)
+            } else if outside.contains(zone.id), distance + point.accuracy <= Double(zone.radius) {
+                outsideFinishZones = outside
+                return zone
+            }
+        }
+        let stored = outside.isEmpty ? nil : outside
+        if outsideFinishZones != stored { outsideFinishZones = stored }
+        return nil
     }
 
     func finish(at date: Date, minimumUploadMinutes: Int, stravaTitle: String? = nil) -> Walk {

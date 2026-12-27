@@ -52,7 +52,6 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
     private var lastStartBlock: String?
     private let journal: Journal
     private let strava = Strava()
-    private let heartRate = HeartRate()
     private let appleFitness = AppleFitness()
     private let liveActivity = WalkLiveActivity()
     private static let preferencesKey = "shibawalk.detection"
@@ -218,7 +217,6 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
     }
 
     var hasAppleFitness: Bool { appleFitness.isAvailable }
-    var hasHeartRate: Bool { heartRate.isAvailable }
     var isLocationAllowed: Bool { locationStatus == .authorizedAlways || locationStatus == .authorizedWhenInUse }
     var canDetect: Bool {
         hasPedometer && motionStatus == .authorized && isLocationAllowed && preciseLocation
@@ -338,14 +336,18 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
             || next.startZones != old.startZones {
             resetAutoStart()
         }
-        if next.home != old.home || next.homeRadius != old.homeRadius || next.finishAtHome != old.finishAtHome {
+        if next.home != old.home || next.homeRadius != old.homeRadius || next.finishAtHome != old.finishAtHome
+            || next.finishZones != old.finishZones || next.automaticEnd != old.automaticEnd {
             if var draft = current {
                 draft.outsideHome = false
+                draft.outsideFinishZones = nil
+                if !next.automaticEnd { draft.pendingWiFiFinish = nil }
                 current = draft
                 saveDraft(draft)
             }
         }
         applyTracking()
+        if next.automaticStrava && !old.automaticStrava { syncAvailable(includingFailed: true) }
     }
 
     func setMinimumUploadMinutes(_ minutes: Int) {
@@ -460,16 +462,6 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
         guard fitnessBackgroundTask != .invalid else { return }
         UIApplication.shared.endBackgroundTask(fitnessBackgroundTask)
         fitnessBackgroundTask = .invalid
-    }
-
-    func requestHeartRate() async {
-        guard hasHeartRate else { return }
-        do {
-            try await heartRate.authorize()
-            updateSettings { $0.includeHeartRate = true }
-        } catch {
-            notice = AppLanguage.text("Nie udało się uzyskać dostępu do tętna.")
-        }
     }
 
     func follow(_ detail: PublicWalkDetail) {
@@ -617,7 +609,7 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
         do { try save(walk) }
         catch { return AppLanguage.text("Nie udało się zapisać zmian w spacerze.") }
 
-        if walk.syncStatus == .pending { syncAvailable(only: id) }
+        if walk.syncStatus == .pending { syncAvailable() }
         exportFitnessQueue()
         sharing.kick()
         return nil
@@ -709,7 +701,8 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
         let wasConnected = wifiConnected
         wifiConnected = connected
         if let draft = current {
-            if connected, draft.automatic || wasConnected == false || draft.pendingWiFiFinish == true {
+            if connected, settings.automaticEnd,
+               draft.automatic || wasConnected == false || draft.pendingWiFiFinish == true {
                 if !finishForWiFi(), draft.pendingWiFiFinish != true {
                     var next = draft
                     next.pendingWiFiFinish = true
@@ -734,7 +727,7 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
 
     @discardableResult
     private func finishForWiFi(at now: Date = Date()) -> Bool {
-        guard wifiConnected == true, let draft = current, draft.automaticFinishFloor(at: now) != nil else { return false }
+        guard settings.automaticEnd, wifiConnected == true, let draft = current, draft.automaticFinishFloor(at: now) != nil else { return false }
         finish(at: now, reason: "Zakończono po połączeniu z Wi-Fi.")
         return current == nil
     }
@@ -849,6 +842,7 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
         guard !draft.isPaused else { return }
         let count = draft.points.count
         let wasOutside = draft.outsideHome
+        let previousFinishZones = draft.outsideFinishZones
         var loggedLateFirstGPS = false
         for fix in locations where fix.timestamp >= draft.runningSince && fix.timestamp <= Date() {
             let point = RoutePoint(
@@ -865,20 +859,27 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
                 log(Self.firstGPSWarningMessage)
             }
             let isFresh = abs(fix.timestamp.timeIntervalSinceNow) < 25
-            if isFresh && draft.observeHome(point, settings: settings)
-                && draft.automaticFinishFloor(at: fix.timestamp) != nil {
-                current = draft
-                finish(at: fix.timestamp, reason: "Zakończono po powrocie do domu.")
-                return
+            if isFresh && settings.automaticEnd {
+                let atHome = draft.observeHome(point, settings: settings)
+                let zone = draft.enteredFinishZone(point, zones: settings.finishZones ?? [])
+                if draft.automaticFinishFloor(at: fix.timestamp) != nil {
+                    if atHome || zone != nil {
+                        current = draft
+                        finish(at: fix.timestamp, reason: atHome ? "Zakończono po powrocie do domu."
+                               : "Zakończono po wejściu do strefy. " + (zone?.name ?? ""))
+                        return
+                    }
+                }
             }
         }
-        if draft.points.count != count || wasOutside != draft.outsideHome {
+        let zoneStateChanged = wasOutside != draft.outsideHome || previousFinishZones != draft.outsideFinishZones
+        if draft.points.count != count || zoneStateChanged {
             current = draft
             if count == 0, !draft.points.isEmpty {
                 firstGPSWarning?.cancel()
                 firstGPSWarning = nil
             }
-            if loggedLateFirstGPS || wasOutside != draft.outsideHome || Date().timeIntervalSince(lastDraftSave) >= 12 {
+            if loggedLateFirstGPS || zoneStateChanged || Date().timeIntervalSince(lastDraftSave) >= 12 {
                 saveDraft(draft)
                 updateLiveActivity()
             }
@@ -987,7 +988,7 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
             }
         }
 
-        updateHomeRegion(enabled: detects || (canRecord && settings.finishAtHome))
+        updateHomeRegion(enabled: detects || (canRecord && settings.automaticEnd && settings.finishAtHome))
         let needsSteps = (detects || current != nil)
             && hasPedometer && motionStatus == .authorized
         if needsSteps && !hasMotionUpdates {
@@ -1128,7 +1129,7 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
               current?.isPaused == draft.isPaused else { return }
         recordingSteps = total
         let from = now.addingTimeInterval(-configuration.stopWindow)
-        guard !draft.isPaused, configuration.autoFinish, draft.runningSince <= from,
+        guard !draft.isPaused, configuration.automaticEnd, configuration.autoFinish, draft.runningSince <= from,
               let floor = draft.automaticFinishFloor(at: now), let count = await steps(from: from, to: now), configuration.shouldFinish(steps: count) else { return }
         let cutoff = await StepCutoff.locate(
             startedAt: draft.runningSince, windowStart: from, now: now, recentCount: count
@@ -1189,6 +1190,7 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
         let queue = localWalks.filter { walk in
             guard !sharing.pendingDelete(walk.id), walk.canSync, stravaUploadBlock(for: walk) == nil else { return false }
             if let only { return walk.id == only }
+            guard settings.automaticStrava || walk.uploadID != nil || walk.stravaID != nil else { return false }
             return walk.syncStatus != .failed || walk.retryOnConnection || includingFailed
         }
         guard !queue.isEmpty else { return }
@@ -1208,11 +1210,13 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
                 schedulePolling()
             }
             for walk in queue where !Task.isCancelled {
-                await sync(walk)
+                if only != nil || settings.automaticStrava || walk.uploadID != nil || walk.stravaID != nil {
+                    await sync(walk)
+                }
                 syncing.remove(walk.id)
             }
             // Include a walk that finished while this batch was running.
-            if let newWalk = localWalks.first(where: { record in
+            if settings.automaticStrava, let newWalk = localWalks.first(where: { record in
                 record.canSync && record.syncStatus == .pending && stravaUploadBlock(for: record) == nil
                     && !queue.contains(where: { $0.id == record.id })
             }), !Task.isCancelled {
@@ -1233,14 +1237,13 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
             try save(walk)
 
             if walk.stravaID == nil && walk.uploadID == nil {
-                let heart = settings.includeHeartRate ? await heartRate.samples(for: walk) : []
                 try Task.checkCancellation()
                 guard stravaUploadBlock(for: walk) == nil else { return }
                 if stravaMuteFollowers && walk.stravaMutePending != true {
                     walk.stravaMutePending = true
                     try save(walk)
                 }
-                let result = try await strava.createUpload(walk: walk, file: FIT.encode(walk, heart: heart))
+                let result = try await strava.createUpload(walk: walk, file: FIT.encode(walk, heart: []))
                 try apply(result, to: &walk)
             }
 

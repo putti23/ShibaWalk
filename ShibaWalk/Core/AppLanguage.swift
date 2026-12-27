@@ -20,6 +20,10 @@ enum AppLanguage {
         if message.hasPrefix(prefix) {
             return text(prefix) + text(String(message.dropFirst(prefix.count)))
         }
+        let finishZonePrefix = "Zakończono po wejściu do strefy. "
+        if message.hasPrefix(finishZonePrefix) {
+            return text(finishZonePrefix) + message.dropFirst(finishZonePrefix.count)
+        }
         let numbers = message.split(whereSeparator: { !$0.isNumber }).compactMap { Int($0) }
         if message.hasPrefix("Pominięto Stravę."), let minutes = numbers.first {
             return text("Pominięto Stravę. Czas nagrania poniżej %lld min.", minutes)

@@ -1,0 +1,11 @@
+# Katalog Polski w ShibaWalk 1.9 (23)
+
+Katalogi [595 wybiegów](../ShibaWalk/Resources/dog-parks-poland.json) i [241 gabinetów, przychodni i klinik](../ShibaWalk/Resources/veterinarians.json) obejmują wszystkie województwa. Pokazują wybrane obiekty i nie stanowią pełnego rejestru działalności. Mapa wskazuje położenie miejsca. Przed wizytą warto potwierdzić dostępność telefonicznie.
+
+Dane © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). Bazy JSON udostępniamy na licencji [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). Do aktualizacji wykorzystano [wyciąg Polski z Geofabrik](https://download.geofabrik.de/europe/poland.html) z 26 grudnia 2026 r. W polu `source` znajduje się adres obiektu OSM. Dla wcześniejszych ośmiu placówek źródłem są strony podane w polu `website`. [Opisy i zdjęcia z wcześniejszego katalogu](dog-parks-krakow.md) zachowują dotychczasowe oznaczenia.
+
+Sprawdzono położenie w granicach Polski i województwa. Dla nowych obrysów wybrano zweryfikowany punkt wewnątrz wielokąta. Przybliżoną powierzchnię wyliczono z obrysu. Dla punktów bez adresu wykorzystano sąsiednie adresy OSM do określenia okolicy lub najbliższą miejscowość. Podane przy wybiegach ulice ułatwiają orientację. Wejście może znajdować się z innej strony.
+
+Odrzucono m.in. obiekty z ograniczeniami dostępu, prywatne place szkoleniowe oznaczone w danych, podejrzane geometrie oraz bliskie duplikaty. Nowe gabinety muszą mieć telefon i odnośnik HTTPS. Automatyczna kontrola stron nie potwierdza godzin otwarcia ani aktualności każdego numeru. Wybrane dane uzupełniono z witryn [Pulsar](https://pulsar.olsztyn.pl/kontakt), [MedVet](https://www.medvet.olsztyn.pl/kontakt/), [Animal Doctor](https://animal-doctor.pl/kontakt/), [Amicus](https://www.amicus-vet.com/kontakt/) i [Przychodni Weterynaryjnej Zielona Góra](https://lecznica.zgora.pl/kontakt/).
+
+Obie listy są w aplikacji. Wyszukiwarka liczy odległości lokalnie w promieniu 10 km dla wybiegów i 15 km dla gabinetów. Lista pokazuje do 10 najbliższych miejsc. Supabase weryfikuje identyfikatory przy obsłudze opinii. Test `python3 tools/check-directory.py` porównuje katalogi z migracją dla obu środowisk. Przy kolejnych aktualizacjach zachowaj identyfikatory i utwórz nową migrację.

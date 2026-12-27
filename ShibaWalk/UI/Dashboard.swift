@@ -7,7 +7,7 @@ struct Dashboard: View {
     let openHistory: () -> Void
     let openSettings: () -> Void
     @State private var showsLiveMap = false
-    @State private var showsDogProfile = false
+    @State private var dogSheet: DogProfileSheet.Mode?
     @State private var recordingToDiscard: UUID?
 
     private var alertPresented: Binding<Bool> {
@@ -22,7 +22,6 @@ struct Dashboard: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 header
-                DogContextPicker(store: model.sharing)
                 if let recording = model.current { activePanel(recording) }
                 else { startPanel }
                 if model.canAddReviewWalk {
@@ -45,7 +44,7 @@ struct Dashboard: View {
         .background(TrailColor.canvas.ignoresSafeArea())
         .foregroundStyle(TrailColor.ink)
         .fullScreenCover(isPresented: $showsLiveMap) { LiveWalkView(model: model) }
-        .sheet(isPresented: $showsDogProfile) { DogProfileSheet(store: model.sharing) }
+        .sheet(item: $dogSheet) { DogProfileSheet(store: model.sharing, mode: $0) }
         .confirmationDialog(AppLanguage.text("Odrzucić nagranie?"), isPresented: discardPresented, titleVisibility: .visible,
                             presenting: recordingToDiscard) { id in
             Button(AppLanguage.text("Odrzuć nagranie"), role: .destructive) { model.discardRecording(id) }
@@ -82,17 +81,31 @@ struct Dashboard: View {
                 }
             }
             Spacer()
-            Button {
-                showsDogProfile = true
+            let store = model.sharing
+            Menu {
+                ForEach(store.selectableDogs) { dog in
+                    Button {
+                        store.choose(dog.id)
+                    } label: {
+                        if dog.id == store.selectedDog {
+                            Label(store.dogName(dog.id), systemImage: "checkmark")
+                        } else { Text(store.dogName(dog.id)) }
+                    }
+                }
+                if let id = store.selectedDog {
+                    Button(AppLanguage.text("Profil psa"), systemImage: "pawprint") { dogSheet = .profile(id) }
+                }
+                if store.supportsMultipleDogProfiles, store.defaultDog != nil {
+                    Button(AppLanguage.text("Dodaj psa"), systemImage: "plus") { dogSheet = .add }
+                }
+                if store.selectedDog == nil {
+                    Button(AppLanguage.text("Psy"), systemImage: "pawprint") { dogSheet = .directory }
+                }
             } label: {
-                Image(systemName: "pawprint.fill")
-                    .font(.system(size: 20, weight: .semibold))
-                    .frame(width: 46, height: 46)
-                    .background(TrailColor.paper, in: Circle())
-                    .overlay { Circle().strokeBorder(TrailColor.border) }
+                DogAvatar(photo: store.dogAvatar(store.selectedDog), size: 46)
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel(AppLanguage.text("Profil psa"))
+            .accessibilityLabel(AppLanguage.text("Wybór psa"))
+            .accessibilityValue(store.dogName(store.selectedDog))
         }
     }
 
@@ -267,31 +280,23 @@ struct Dashboard: View {
 
     private var automationCard: some View {
         let status = model.detectionStatus
-        return Button {
-            openSettings()
-        } label: {
-            HStack(spacing: 12) {
-                Image(systemName: status.icon)
-                    .font(.system(size: 17, weight: .semibold))
-                    .frame(width: 42, height: 42)
-                    .background(TrailColor.moss, in: RoundedRectangle(cornerRadius: 13))
-                    .foregroundStyle(TrailColor.pine)
-                    .accessibilityHidden(true)
+        return VStack(alignment: .leading, spacing: 3) {
+            Toggle(isOn: Binding(get: { model.settings.autoStart },
+                                 set: { enabled in model.updateSettings { $0.autoStart = enabled } })) {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(status.title).font(.system(.subheadline, design: .rounded, weight: .bold))
+                    Text(AppLanguage.text("Autostart")).font(.subheadline.weight(.bold))
                     Text(status.description).font(.footnote).foregroundStyle(TrailColor.muted)
                 }
-                Spacer(minLength: 4)
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 12, weight: .bold))
-                    .foregroundStyle(TrailColor.muted)
-                    .accessibilityHidden(true)
             }
-            .padding(12)
-            .background(TrailColor.paper, in: RoundedRectangle(cornerRadius: 19))
-            .overlay { RoundedRectangle(cornerRadius: 19).strokeBorder(TrailColor.border) }
+            .toggleStyle(AutostartCheckbox())
+            if model.settings.autoStart && (!model.canDetect || model.locationStatus != .authorizedAlways || !model.sharing.hasAutoStartDog) {
+                Button(AppLanguage.text("Ustawienia autostartu"), action: openSettings)
+                    .font(.footnote.weight(.semibold))
+            }
         }
-        .buttonStyle(.plain)
+        .padding(12)
+        .background(TrailColor.paper, in: RoundedRectangle(cornerRadius: 19))
+        .overlay { RoundedRectangle(cornerRadius: 19).strokeBorder(TrailColor.border) }
     }
 
     private var statistics: some View {
@@ -352,6 +357,25 @@ struct Dashboard: View {
         .accessibilityElement(children: .combine)
     }
 
+}
+
+private struct AutostartCheckbox: ToggleStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Button {
+            configuration.isOn.toggle()
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: configuration.isOn ? "checkmark.square.fill" : "square")
+                    .font(.title2).foregroundStyle(TrailColor.pine).accessibilityHidden(true)
+                configuration.label
+                Spacer(minLength: 0)
+            }
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityValue(AppLanguage.text(configuration.isOn ? "Włączony" : "Wyłączony"))
+    }
 }
 
 struct WalkHistory: View {
@@ -466,11 +490,7 @@ private struct ActivityRow: View {
         VStack(alignment: .leading, spacing: 10) {
             Button(action: openDetails) {
                 HStack(spacing: 10) {
-                    Image(systemName: walk.kind.icon)
-                        .font(.system(size: 20, weight: .semibold))
-                        .frame(width: 42, height: 42)
-                        .background(TrailColor.moss, in: RoundedRectangle(cornerRadius: 12))
-                        .accessibilityHidden(true)
+                    DogAvatar(photo: model.sharing.dogAvatar(walk.dogProfileID ?? walk.sharingAssignment?.dog), size: 42)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(walk.kind.title).font(.system(.headline, design: .rounded))
                         Text(walk.started.formatted(.dateTime.day().month(.abbreviated).year().hour().minute()))

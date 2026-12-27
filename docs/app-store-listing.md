@@ -14,7 +14,7 @@ Odkrywaj publiczne trasy i wybiegi. Nagrywaj spacery z psem, dziel się nimi z r
 
 Z ShibaWalk zapisujesz spacery i wędrówki z psem. Na mapie zobaczysz ślad GPS, a w historii sprawdzisz czas oraz pokonany dystans.
 
-**Znajdź publiczny spacer lub wybieg.** Otwórz zakładkę Wyszukaj, żeby znaleźć trasy udostępnione przez innych opiekunów w pobliżu. Możesz też zgłosić do publikacji własną trasę. W katalogu znajdziesz wybiegi dla psów, na początek w Krakowie i okolicach. Dodawaj oceny i dziel się opinią o trasie albo wybiegu.
+**Znajdź publiczny spacer lub wybieg.** Otwórz zakładkę Wyszukaj, żeby znaleźć trasy udostępnione przez innych opiekunów w pobliżu. Możesz też zgłosić do publikacji własną trasę. Znajdź wybiegi i placówki weterynaryjne w Polsce. Zobacz, jak do nich dotrzeć, zadzwoń do gabinetu i sprawdź opinie innych opiekunów.
 
 **Współdziel spacery z rodziną.** Zaproś domowników kodem QR do prywatnej grupy opiekunów. Każdy może dodać swój spacer i zobaczyć trasy udostępnione w grupie.
 
@@ -40,7 +40,7 @@ Find public walks and dog parks, record walks with your dog, share them with you
 
 ShibaWalk records walks and hikes with your dog. See your GPS track on the map and check your time and distance in your walk history.
 
-**Find public walks and dog parks.** Open Search to find nearby routes shared by other dog caregivers. You can also submit a route of your own for publication. The dog park directory starts in and around Kraków, Poland. Rate routes and parks and leave your own feedback.
+**Find public walks and dog parks.** Open Search to find nearby routes shared by other dog caregivers. You can also submit a route of your own for publication. Explore dog parks and veterinary practices across Poland. Get directions, call a clinic and see reviews from other caregivers.
 
 **Share walks with your family.** Invite household members to a private caregiver group with a QR code. Each person can add their own walk and see routes shared with the group.
 
@@ -51,6 +51,14 @@ ShibaWalk records walks and hikes with your dog. See your GPS track on the map a
 **Keywords**
 
 dog,walk,dogpark,gps,steps,hiking,caregiver,map,pet,route,tracker
+
+## Co nowego w wersji 1.9
+
+Wyszukaj 595 wybiegów i 241 gabinetów weterynaryjnych we wszystkich województwach. Zapisuj ulubione trasy i podążaj ich śladem podczas spaceru. Dodaj osobny profil dla każdego psa i zaproś jego opiekunów. Możesz też poprawić czas i dystans spaceru oraz wyciszyć wpisy w aktualnościach Stravy.
+
+## What’s New in 1.9
+
+Find 595 dog parks and 241 veterinary practices across all 16 regions of Poland. Save favorite routes and follow them on the map while walking. Create a profile for each dog and invite their caregivers. You can also correct walk duration and distance, and mute activities in the Strava feed.
 
 ## App Review
 

@@ -32,6 +32,7 @@ final class WalkSharing: ObservableObject {
         var selectedDog: UUID?
         var automaticDog: UUID?
         var localDogProfiles: [UUID: LocalDogProfile]?
+        var dogAvatars: [UUID: Data]?
         var favoriteEdits: [UUID: FavoriteEdit]?
         var favoriteCache: [FavoriteRoute]?
         var groups: [SharingGroup] = []
@@ -112,6 +113,8 @@ final class WalkSharing: ObservableObject {
     private var lease = UIBackgroundTaskIdentifier.invalid
     private var foregroundPoll: Task<Void, Never>?
     private var active = false
+    private var refreshedAvatars: Set<UUID> = []
+    private var loadingDogAvatars = false
 
     var hasOlderGroupWalks: Bool { feeds.values.contains { $0.older != nil } }
     var accountResetPending: Bool { journal.accountResetPending }
@@ -122,8 +125,8 @@ final class WalkSharing: ObservableObject {
     var enabled: Bool { !journal.accountResetPending && state?.enabled == true && api != nil }
     var name: String { state?.name ?? "" }
     var groups: [SharingGroup] { state?.groups ?? [] }
-    var defaultDog: UUID? { groups.first { $0.personal && $0.primaryProfile != false }?.id }
-    var selectableDogs: [SharingGroup] { groups.filter { $0.personal || enabled } }
+    var defaultDog: UUID? { groups.first { $0.personal && $0.primaryProfile != false && $0.archived != true }?.id }
+    var selectableDogs: [SharingGroup] { groups.filter { $0.archived != true && ($0.personal || enabled) } }
     var supportsMultipleDogProfiles: Bool { groups.contains { $0.primaryProfile != nil } }
     var selectedDog: UUID? {
         selectableDogs.first { $0.id == state?.selectedDog }?.id ?? defaultDog
@@ -169,7 +172,7 @@ final class WalkSharing: ObservableObject {
 
     func dogName(_ id: UUID?) -> String {
         guard let id = id ?? defaultDog else { return AppLanguage.text("Mój pies") }
-        guard let group = selectableDogs.first(where: { $0.id == id }) else { return AppLanguage.text("Udostępniony pies") }
+        guard let group = groups.first(where: { $0.id == id }) else { return AppLanguage.text("Udostępniony pies") }
         return state?.localDogProfiles?[id]?.name ?? group.label
     }
 
@@ -426,7 +429,7 @@ final class WalkSharing: ObservableObject {
     }
 
     func choose(_ id: UUID) {
-        guard !busy, var next = state, id != selectedDog, groups.contains(where: { $0.id == id }) else { return }
+        guard !busy, var next = state, id != selectedDog, selectableDogs.contains(where: { $0.id == id }) else { return }
         next.selectedDog = id
         do { try save(next) }
         catch { showSyncError() }
@@ -527,6 +530,71 @@ final class WalkSharing: ObservableObject {
         return updated.groups
     }
 
+    func dogAvatar(_ id: UUID?) -> Data? {
+        guard let id = id ?? defaultDog else { return nil }
+        return state?.dogAvatars?[id] ?? state?.localDogProfiles?[id]?.photo
+    }
+
+    private func cacheDogAvatar(_ photo: Data?, for id: UUID, in next: inout State) {
+        var images = next.dogAvatars ?? [:]
+        if let photo, let image = UIImage(data: photo), image.size.height > 0, image.size.width > 0 {
+            let ratio = 120 / max(image.size.width, image.size.height)
+            let size = CGSize(width: image.size.width * ratio, height: image.size.height * ratio)
+            let format = UIGraphicsImageRendererFormat()
+            format.scale = 1
+            images[id] = UIGraphicsImageRenderer(size: size, format: format).jpegData(withCompressionQuality: 0.75) { _ in
+                image.draw(in: CGRect(origin: .zero, size: size))
+            }
+        } else {
+            images.removeValue(forKey: id)
+        }
+        next.dogAvatars = images
+    }
+
+    func loadDogAvatars() async {
+        struct Avatar: Decodable {
+            let id: UUID
+            let photo: Data?
+        }
+        guard !loadingDogAvatars, let api, let account = state?.account, supportsMultipleDogProfiles else { return }
+        loadingDogAvatars = true
+        defer { loadingDogAvatars = false }
+        do {
+            let credentials = try await validSession()
+            while !Task.isCancelled, state?.account == account {
+                let ids = Array(groups.lazy.map(\.id).filter { !self.refreshedAvatars.contains($0) }.prefix(5))
+                guard !ids.isEmpty else { return }
+                let avatars: [Avatar] = try await api.call("dog_avatars", credentials, ["p_ids": ids.map(\.uuidString)])
+                try Task.checkCancellation()
+                guard var next = state, next.account == account else { return }
+                for avatar in avatars where !refreshedAvatars.contains(avatar.id)
+                    && next.groups.contains(where: { $0.id == avatar.id }) {
+                    cacheDogAvatar(avatar.photo, for: avatar.id, in: &next)
+                }
+                if next.dogAvatars != state?.dogAvatars { try save(next) }
+                refreshedAvatars.formUnion(ids)
+            }
+        } catch { }
+    }
+
+    func canArchiveDog(_ dog: SharingGroup) -> Bool {
+        dog.personal && dog.archived == false && selectableDogs.filter { $0.personal }.count > 1
+    }
+
+    func archiveDog(_ id: UUID) async -> Bool {
+        guard !busy, let dog = selectableDogs.first(where: { $0.id == id }), canArchiveDog(dog) else { return false }
+        var removed = false
+        await operation {
+            guard let api else { throw SharingError.unavailable }
+            let credentials = try await validSession()
+            try await api.change("dog_archive", credentials, ["p_id": id.uuidString])
+            let updated: SyncState = try await api.call("sync_state", credentials)
+            try applyGroups(updated.groups)
+            removed = true
+        }
+        return removed
+    }
+
     func dogProfile(_ id: UUID) async throws -> DogProfile {
         guard let api, let dog = selectableDogs.first(where: { $0.id == id }) else { throw SharingError.unavailable }
         if !supportsMultipleDogProfiles {
@@ -537,6 +605,10 @@ final class WalkSharing: ObservableObject {
         let profile: DogProfile = try await api.call("dog_profile", validSession(), ["p_id": id.uuidString])
         if let local = state?.localDogProfiles?[id], profile.name == nil {
             return DogProfile(name: local.name, description: local.description, photo: local.photo, caregivers: profile.caregivers)
+        }
+        if var next = state, next.groups.contains(where: { $0.id == id }) {
+            cacheDogAvatar(profile.photo, for: id, in: &next)
+            if next.dogAvatars != state?.dogAvatars { try? save(next) }
         }
         return profile
     }
@@ -559,19 +631,28 @@ final class WalkSharing: ObservableObject {
             let credentials = try await validSession()
             var fields: [String: Any] = ["p_name": trimmedName, "p_description": description,
                                           "p_photo": photo?.base64EncodedString() as Any? ?? NSNull()]
+            let savedID: UUID
             if let dog {
+                savedID = dog
                 fields["p_id"] = dog.uuidString
                 try await api.change("dog_update", credentials, fields)
             } else {
                 let pendingKey = "pending-add-dog-\(credentials.user.id)"
                 let allocation = try allocateDog(api, pendingKey: pendingKey)
+                savedID = allocation.id
                 try storeGroupKey(allocation.key, dog: allocation.id, account: credentials.user.id)
                 fields.merge(dogCredentials(allocation)) { _, new in new }
                 try await api.change("dog_add", credentials, fields)
             }
             let updated: SyncState = try await api.call("sync_state", credentials)
             try applyGroups(updated.groups)
-            if let dog, var next = state, next.localDogProfiles?.removeValue(forKey: dog) != nil { try save(next) }
+            if var next = state {
+                next.localDogProfiles?.removeValue(forKey: savedID)
+                cacheDogAvatar(photo, for: savedID, in: &next)
+                if dog == nil { next.selectedDog = savedID }
+                try save(next)
+                refreshedAvatars.insert(savedID)
+            }
             if dog == nil { SharingKeychain.erase("pending-add-dog-\(credentials.user.id)") }
             saved = true
         }
@@ -929,9 +1010,16 @@ final class WalkSharing: ObservableObject {
         for group in revoked {
             SharingKeychain.erase(groupKeyName(group.id, account: next.account), sync: true)
             SharingKeychain.erase(stagedKeyName(group.id, account: next.account))
+            next.dogAvatars?.removeValue(forKey: group.id)
+            refreshedAvatars.remove(group.id)
         }
         next.groups = updated
-        if let selection = next.selectedDog, !ids.contains(selection) { next.selectedDog = nil }
+        if let selection = next.selectedDog, !updated.contains(where: { $0.id == selection && $0.archived != true }) {
+            next.selectedDog = nil
+        }
+        if let automatic = next.automaticDog, updated.contains(where: { $0.id == automatic && $0.archived == true }) {
+            next.automaticDog = nil
+        }
         try save(next)
         if previousAutoDog != autoStartDog { onAutoDogChange?() }
     }
@@ -1218,6 +1306,7 @@ final class WalkSharing: ObservableObject {
         SharingKeychain.erase(reviewSessionKey)
         session = nil
         syncError = nil
+        refreshedAvatars.removeAll()
         state = nil
         launchAuthorized = false
         removeCachedFeeds()
