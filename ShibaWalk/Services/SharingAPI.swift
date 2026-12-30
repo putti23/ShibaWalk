@@ -57,6 +57,7 @@ struct SharingGroup: Codable, Identifiable, Hashable {
     let primaryProfile: Bool?
     let name: String?
     let revision: Int64?
+    let archived: Bool?
 
     var label: String { name ?? AppLanguage.text(personal ? "Mój pies" : "Udostępniony pies") }
 }

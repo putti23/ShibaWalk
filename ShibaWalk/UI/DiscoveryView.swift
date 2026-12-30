@@ -4,13 +4,20 @@ import SwiftUI
 
 struct DiscoveryView: View {
     private enum Filter: String, CaseIterable {
-        case walks, parks
-        var label: String { AppLanguage.text(self == .walks ? "Spacery" : "Wybiegi dla psów") }
+        case walks, parks, vets
+        var label: String {
+            switch self {
+            case .walks: AppLanguage.text("Spacery")
+            case .parks: AppLanguage.text("Wybiegi")
+            case .vets: AppLanguage.text("Weterynarze")
+            }
+        }
     }
 
     private enum Place: Hashable, Identifiable {
         case walk(UUID)
         case park(String)
+        case vet(String)
         var id: Self { self }
     }
 
@@ -45,10 +52,18 @@ struct DiscoveryView: View {
     }
 
     private func parks(near origin: Coordinate) -> [(park: DogPark, distance: Double)] {
-        DogPark.directory.map { park in
+        DogPark.directory.lazy.filter { abs($0.latitude - origin.latitude) < 0.1 && abs($0.longitude - origin.longitude) < 0.17 }.map { park in
             (park, origin.distance(to: Coordinate(latitude: park.latitude, longitude: park.longitude)))
         }
         .filter { $0.1 <= 10_000 }
+        .sorted { $0.1 < $1.1 }
+    }
+
+    private func veterinarians(near origin: Coordinate) -> [(vet: Veterinarian, distance: Double)] {
+        Veterinarian.directory.lazy.filter { abs($0.latitude - origin.latitude) < 0.14 && abs($0.longitude - origin.longitude) < 0.25 }.map { vet in
+            (vet, origin.distance(to: Coordinate(latitude: vet.latitude, longitude: vet.longitude)))
+        }
+        .filter { $0.1 <= 15_000 }
         .sorted { $0.1 < $1.1 }
     }
 
@@ -66,7 +81,7 @@ struct DiscoveryView: View {
                     .pickerStyle(.segmented)
                     VStack(alignment: .leading, spacing: 5) {
                         overviewMap
-                        Link(AppLanguage.text("Dane wybiegów: © OpenStreetMap contributors"),
+                        Link("© OpenStreetMap contributors · ODbL",
                              destination: URL(string: "https://www.openstreetmap.org/copyright")!)
                             .font(.caption).foregroundStyle(TrailColor.muted)
                     }
@@ -77,7 +92,11 @@ struct DiscoveryView: View {
                         }
                         .buttonStyle(.bordered)
                     }
-                    if filter == .walks { walkResults } else { parkResults }
+                    switch filter {
+                    case .walks: walkResults
+                    case .parks: parkResults
+                    case .vets: veterinaryResults
+                    }
                 }
                 .padding(16)
                 .frame(maxWidth: 650)
@@ -137,6 +156,10 @@ struct DiscoveryView: View {
                         if let park = DogPark.directory.first(where: { $0.id == id }) {
                             DogParkView(park: park, store: store)
                         }
+                    case .vet(let id):
+                        if let vet = Veterinarian.directory.first(where: { $0.id == id }) {
+                            VeterinarianView(vet: vet, store: store)
+                        }
                     }
                 }
             }
@@ -152,10 +175,18 @@ struct DiscoveryView: View {
 
     private var overviewMap: some View {
         Map(position: $camera, selection: $selected) {
-            ForEach(parks(near: mapCenter).prefix(40).map(\.park)) { park in
-                Marker(park.name, systemImage: "pawprint.fill", coordinate: park.coordinate)
-                    .tint(TrailColor.pine)
-                    .tag(Place.park(park.id))
+            if filter == .vets {
+                ForEach(veterinarians(near: mapCenter).prefix(20).map(\.vet)) { vet in
+                    Marker(vet.name, systemImage: "cross.case.fill", coordinate: vet.coordinate)
+                        .tint(TrailColor.pine)
+                        .tag(Place.vet(vet.id))
+                }
+            } else {
+                ForEach(parks(near: mapCenter).prefix(40).map(\.park)) { park in
+                    Marker(park.name, systemImage: "pawprint.fill", coordinate: park.coordinate)
+                        .tint(TrailColor.pine)
+                        .tag(Place.park(park.id))
+                }
             }
             if filter == .walks {
                 ForEach(routes) { route in
@@ -215,12 +246,26 @@ struct DiscoveryView: View {
     }
 
     @ViewBuilder private var parkResults: some View {
-        if nearestParks.isEmpty {
+        let nearby = nearestParks
+        if nearby.isEmpty {
             ContentUnavailableView(AppLanguage.text("Brak wybiegów w pobliżu"), systemImage: "pawprint")
         }
-        ForEach(nearestParks) { park in
+        ForEach(nearby) { park in
             result(park.name, detail: park.locality, away: distance(to: park.coordinate), icon: "pawprint.fill") {
                 presented = .park(park.id)
+            }
+        }
+    }
+
+    @ViewBuilder private var veterinaryResults: some View {
+        let nearby = veterinarians(near: center)
+        if nearby.isEmpty {
+            ContentUnavailableView(AppLanguage.text("Brak weterynarzy w pobliżu"), systemImage: "cross.case")
+        }
+        ForEach(nearby.prefix(10).map(\.vet)) { vet in
+            result(vet.name, detail: vet.displayAddress,
+                   away: distance(to: vet.coordinate), icon: "cross.case.fill") {
+                presented = .vet(vet.id)
             }
         }
     }
@@ -331,6 +376,50 @@ private final class DiscoveryLocation: NSObject, ObservableObject, @preconcurren
     }
 
     private var authorized: Bool { [.authorizedAlways, .authorizedWhenInUse].contains(manager.authorizationStatus) }
+}
+
+private struct VeterinarianView: View {
+    let vet: Veterinarian
+    @ObservedObject var store: WalkSharing
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                Text(vet.name).font(.title2.weight(.bold)).accessibilityAddTraits(.isHeader)
+                Label(vet.displayAddress, systemImage: "mappin")
+                    .foregroundStyle(TrailColor.muted)
+                if let url = vet.phoneURL {
+                    Link(destination: url) { Label(vet.phone, systemImage: "phone.fill") }
+                        .buttonStyle(TrailButton())
+                }
+                Link(destination: vet.website) {
+                    Label(AppLanguage.text("Strona internetowa"), systemImage: "globe")
+                }
+                .buttonStyle(.bordered)
+                Button(AppLanguage.text("Prowadź mnie"), systemImage: "location.fill") {
+                    let item = MKMapItem(placemark: MKPlacemark(coordinate: vet.coordinate))
+                    item.name = vet.name
+                    item.openInMaps()
+                }
+                .buttonStyle(.bordered)
+                if let source = vet.source {
+                    Link(destination: source) { Label("OpenStreetMap", systemImage: "arrow.up.right.square") }
+                        .font(.footnote)
+                }
+                CommunityView(store: store, target: "vet:" + vet.id)
+            }
+            .padding(20)
+            .frame(maxWidth: 570, alignment: .leading)
+            .frame(maxWidth: .infinity)
+        }
+        .background(TrailColor.canvas.ignoresSafeArea())
+        .navigationTitle(AppLanguage.text("Weterynarz"))
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            Button(AppLanguage.text("Gotowe")) { dismiss() }
+        }
+    }
 }
 
 private struct DogParkView: View {

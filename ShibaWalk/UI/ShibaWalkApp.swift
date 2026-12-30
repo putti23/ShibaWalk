@@ -244,6 +244,9 @@ private struct ShibaTabs: View {
                 .tabItem { Label(AppLanguage.text("Ustawienia"), systemImage: "gearshape.fill") }
                 .tag(Tab.settings)
         }
+        .task(id: model.sharing.selectedDog) {
+            if let id = model.sharing.selectedDog { await model.sharing.loadDogAvatars([id]) }
+        }
         .fullScreenCover(isPresented: $showsFollowMap) { LiveWalkView(model: model) }
     }
 }
@@ -259,7 +262,7 @@ final class LaunchDelegate: NSObject, UIApplicationDelegate {
             }
             Task { @MainActor in WalkModel.shared.sharing.runInBackground(refresh) }
         }
-        WalkModel.shared.boot()
+        WalkModel.shared.boot(locationLaunch: options?[.location] != nil)
         return true
     }
 }

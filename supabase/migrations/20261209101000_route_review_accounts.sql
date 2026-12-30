@@ -77,7 +77,6 @@ begin
       end;
     $body$, command, routine.proname, call_arguments, finish, command, routine.proname, call_arguments, finish);
     execute format('alter function public.%I(%s) set schema live_rpc', routine.proname, signature);
-    execute regexp_replace(pg_get_functiondef(routine.oid), 'public\.((sharing|discovery)_)', 'live_rpc.\1', 'g');
     execute format('revoke all on function live_rpc.%I(%s) from public, anon, authenticated', routine.proname, signature);
     execute format('revoke all on function review_rpc.%I(%s) from public, anon, authenticated', routine.proname, signature);
     execute format('create function public.%I(%s) returns %s language plpgsql %s security definer set search_path = %L as %L',
@@ -85,6 +84,16 @@ begin
       case routine.provolatile when 's' then 'stable' else 'volatile' end, '', body);
     execute format('revoke all on function public.%I(%s) from public, anon, authenticated', routine.proname, signature);
     execute format('grant execute on function public.%I(%s) to authenticated', routine.proname, signature);
+  end loop;
+
+  -- SQL bodies may call other RPCs. Move every dependency before PostgreSQL
+  -- validates the rewritten definitions, regardless of catalog scan order.
+  for routine in
+    select p.oid from pg_catalog.pg_proc p
+    where p.pronamespace = 'live_rpc'::regnamespace and p.prokind = 'f'
+      and p.proname ~ '^(sharing|discovery)_'
+  loop
+    execute regexp_replace(pg_get_functiondef(routine.oid), 'public\.((sharing|discovery)_)', 'live_rpc.\1', 'g');
   end loop;
 end;
 $$;

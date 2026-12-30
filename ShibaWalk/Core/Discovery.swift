@@ -117,8 +117,30 @@ struct DogPark: Decodable, Identifiable {
     var description: String { AppLanguage.isPolish ? descriptionPL : descriptionEN }
 
     static let directory: [DogPark] = {
-        guard let url = Bundle.main.url(forResource: "dog-parks-krakow", withExtension: "json"),
+        guard let url = Bundle.main.url(forResource: "dog-parks-poland", withExtension: "json"),
               let data = try? Data(contentsOf: url) else { return [] }
         return (try? JSONDecoder().decode([DogPark].self, from: data)) ?? []
+    }()
+}
+
+struct Veterinarian: Decodable, Identifiable {
+    let id: String
+    let name: String
+    let locality: String
+    let address: String
+    let phone: String
+    let website: URL
+    let source: URL?
+    var displayAddress: String { address.isEmpty ? locality : address + ", " + locality }
+    let latitude: Double
+    let longitude: Double
+
+    var coordinate: CLLocationCoordinate2D { .init(latitude: latitude, longitude: longitude) }
+    var phoneURL: URL? { URL(string: "tel:" + phone) }
+
+    static let directory: [Self] = {
+        guard let url = Bundle.main.url(forResource: "veterinarians", withExtension: "json"),
+              let data = try? Data(contentsOf: url) else { return [] }
+        return (try? JSONDecoder().decode([Self].self, from: data)) ?? []
     }()
 }

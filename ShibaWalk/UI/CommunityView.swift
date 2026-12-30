@@ -32,6 +32,9 @@ struct CommunityView: View {
     @State private var error: String?
     @State private var notice: String?
 
+    private var isVeterinarian: Bool { target.hasPrefix("vet:") }
+    private var usesReviews: Bool { isPark || isVeterinarian }
+
     private var blocked: [UUID] {
         blockedAuthors.split(separator: ",").compactMap { UUID(uuidString: String($0)) }
     }
@@ -42,13 +45,13 @@ struct CommunityView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 15) {
-            Text(AppLanguage.text(isPark ? "Opinie o wybiegu" : "Komentarze do trasy"))
+            Text(AppLanguage.text(isVeterinarian ? "Opinie o gabinecie" : isPark ? "Opinie o wybiegu" : "Komentarze do trasy"))
                 .font(.system(.title2, design: .serif, weight: .semibold))
                 .accessibilityAddTraits(.isHeader)
             if let snapshot {
                 ratingControls(snapshot)
                 if visiblePosts.isEmpty {
-                    Text(AppLanguage.text(isPark ? "Brak opinii" : "Brak komentarzy"))
+                    Text(AppLanguage.text(usesReviews ? "Brak opinii" : "Brak komentarzy"))
                         .font(.subheadline)
                         .foregroundStyle(TrailColor.muted)
                 }
@@ -56,7 +59,7 @@ struct CommunityView: View {
                 Button {
                     writing = true
                 } label: {
-                    Label(AppLanguage.text(isPark ? "Dodaj opinię" : "Dodaj komentarz"),
+                    Label(AppLanguage.text(usesReviews ? "Dodaj opinię" : "Dodaj komentarz"),
                           systemImage: snapshot.remaining > 0 ? "square.and.pencil" : "text.bubble")
                 }
                 .buttonStyle(TrailButton())
@@ -72,7 +75,7 @@ struct CommunityView: View {
         .task(id: target) { await reload() }
         .onChange(of: blockedAuthors) { _, _ in publishPhotos() }
         .sheet(isPresented: $writing, onDismiss: { Task { await reload() } }) {
-            CommunityComposer(store: store, target: target, isPark: isPark, capacity: snapshot?.remaining ?? 0) {
+            CommunityComposer(store: store, target: target, isPark: usesReviews, capacity: snapshot?.remaining ?? 0) {
                 notice = AppLanguage.text("Wysłano do moderacji.")
             }
         }
@@ -312,6 +315,11 @@ struct CommunityModerationView: View {
             return DogPark.directory.first { $0.id == String(target.dropFirst(5)) }
         }
 
+        var veterinarian: Veterinarian? {
+            guard target.hasPrefix("vet:") else { return nil }
+            return Veterinarian.directory.first { $0.id == String(target.dropFirst(4)) }
+        }
+
         var routeID: UUID? {
             guard target.hasPrefix("walk:") else { return nil }
             return UUID(uuidString: String(target.dropFirst(5)))
@@ -337,7 +345,7 @@ struct CommunityModerationView: View {
             }
             ForEach(items) { entry in
                 Section {
-                    if let park = entry.park { Text(park.name).font(.headline) }
+                    if let name = entry.park?.name ?? entry.veterinarian?.name { Text(name).font(.headline) }
                     if let id = entry.routeID {
                         NavigationLink(AppLanguage.text("Podgląd trasy")) {
                             PublicWalkView(store: store, routeID: id, useAccount: true)

@@ -491,17 +491,48 @@ struct DogContextPicker: View {
     }
 }
 
+struct DogAvatar: View {
+    let photo: Data?
+    let size: CGFloat
+
+    var body: some View {
+        Group {
+            if let photo, let image = UIImage(data: photo) {
+                Image(uiImage: image).resizable().scaledToFill()
+            } else {
+                Image(systemName: "pawprint.fill").font(.system(size: size * 0.43, weight: .semibold))
+                    .foregroundStyle(TrailColor.pine)
+            }
+        }
+        .frame(width: size, height: size)
+        .background(TrailColor.moss)
+        .clipShape(Circle())
+        .accessibilityHidden(true)
+    }
+}
+
 struct DogProfileSheet: View {
+    enum Mode: Hashable, Identifiable {
+        case profile(UUID), add, directory
+        var id: Self { self }
+    }
+
     @ObservedObject var store: WalkSharing
+    let mode: Mode
     @Environment(\.dismiss) private var dismiss
     @State private var sharingSheet: SharingSheet?
 
     var body: some View {
         NavigationStack {
             Group {
-                if let dog = store.selectableDogs.first(where: { $0.id == store.selectedDog }) {
-                    DogProfileEditor(store: store, dog: dog) { sharingSheet = $0 }
-                } else {
+                switch mode {
+                case .profile(let id):
+                    if let dog = store.selectableDogs.first(where: { $0.id == id }) {
+                        DogProfileEditor(store: store, dog: dog) { sharingSheet = $0 }
+                    } else { directory }
+                case .add:
+                    DogProfileEditor(store: store) { sharingSheet = $0 }
+                case .directory:
                     directory
                 }
             }
@@ -540,8 +571,19 @@ struct DogProfilesSettings: View {
                 NavigationLink {
                     DogProfileEditor(store: store, dog: dog, present: present)
                 } label: {
-                    LabeledContent(store.dogName(dog.id), value: AppLanguage.text(dog.personal ? "Twój pies" : "Udostępniony pies"))
+                    HStack(spacing: 12) {
+                        DogAvatar(photo: store.dogAvatar(dog.id), size: 40)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(store.dogName(dog.id))
+                            Text(AppLanguage.text(dog.personal ? "Twój pies" : "Udostępniony pies"))
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
                 }
+            }
+            .task(id: store.selectableDogs.prefix(3).map(\.id)) {
+                let others = store.selectableDogs.prefix(3).map(\.id).filter { $0 != store.selectedDog }
+                await store.loadDogAvatars(others)
             }
             if store.defaultDog != nil && store.supportsMultipleDogProfiles {
                 NavigationLink {
@@ -566,6 +608,7 @@ private struct DogProfileEditor: View {
     @State private var loadingPhoto = false
     @State private var caregivers: [DogProfile.Caregiver] = []
     @State private var revoking: DogProfile.Caregiver?
+    @State private var removingProfile = false
     @State private var ready = false
     @State private var failure: String?
 
@@ -574,22 +617,34 @@ private struct DogProfileEditor: View {
     var body: some View {
         Form {
             if ready {
-                if let photo, let image = UIImage(data: photo) {
-                    Image(uiImage: image).resizable().scaledToFit().frame(maxHeight: 180)
-                        .accessibilityLabel(AppLanguage.text("Zdjęcie psa"))
-                }
-                if canEdit {
-                    TextField(AppLanguage.text("Imię psa"), text: $profileName)
-                    TextField(AppLanguage.text("Opis psa"), text: $description, axis: .vertical)
-                    PhotosPicker(selection: $photoItem, matching: .images) {
-                        Label(AppLanguage.text("Wybierz zdjęcie psa"), systemImage: "photo")
-                    }
-                    if photo != nil {
+                Section {
+                    DogAvatar(photo: photo, size: 118)
+                        .overlay(alignment: .bottomTrailing) {
+                            if canEdit {
+                                PhotosPicker(selection: $photoItem, matching: .images) {
+                                    Image(systemName: "pencil")
+                                        .foregroundStyle(.white)
+                                        .frame(width: 44, height: 44)
+                                        .background(TrailColor.pine, in: Circle())
+                                }
+                                .accessibilityLabel(AppLanguage.text("Zmień zdjęcie psa"))
+                            }
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 8)
+                    if photo != nil, canEdit {
                         Button(AppLanguage.text("Usuń zdjęcie psa"), role: .destructive) {
                             photoItem = nil
                             photo = nil
                             loadingPhoto = false
                         }
+                    }
+                }
+                if canEdit {
+                    Section(AppLanguage.text("Dane psa")) {
+                        TextField(AppLanguage.text("Imię psa"), text: $profileName)
+                        TextField(AppLanguage.text("Opis psa"), text: $description, axis: .vertical)
+                            .lineLimit(2...5)
                     }
                     Button(AppLanguage.text("Zapisz profil")) {
                         Task {
@@ -598,9 +653,18 @@ private struct DogProfileEditor: View {
                             }
                         }
                     }
+                    .buttonStyle(TrailButton())
                     .disabled(store.busy || loadingPhoto || !(1...35).contains(profileName.trimmingCharacters(in: .whitespacesAndNewlines).count)
                               || description.count > 160)
                     if let dog {
+                        if dog.archived == false {
+                            Button(AppLanguage.text("Usuń profil psa"), role: .destructive) { removingProfile = true }
+                                .disabled(store.busy || !store.canArchiveDog(dog))
+                            if !store.canArchiveDog(dog) {
+                                Text(AppLanguage.text("Dodaj drugiego psa, aby móc usunąć ten profil."))
+                                    .font(.footnote).foregroundStyle(.secondary)
+                            }
+                        }
                         if !store.supportsMultipleDogProfiles {
                             Text(AppLanguage.text("Imię, opis i zdjęcie zapisują się na tym iPhonie."))
                                 .font(.footnote).foregroundStyle(.secondary)
@@ -648,6 +712,18 @@ private struct DogProfileEditor: View {
             } catch {
                 if !Task.isCancelled && photoItem == item { failure = AppLanguage.text("Nie udało się przygotować zdjęcia psa.") }
             }
+        }
+        .confirmationDialog(AppLanguage.text("Usunąć profil psa?"), isPresented: $removingProfile, titleVisibility: .visible) {
+            Button(AppLanguage.text("Usuń profil psa"), role: .destructive) {
+                guard let dog else { return }
+                Task {
+                    if await store.archiveDog(dog.id) {
+                        dismiss()
+                    }
+                }
+            }
+        } message: {
+            Text(AppLanguage.text("Pies zniknie z wyboru profili. Dotychczasowe spacery pozostaną w historii."))
         }
         .confirmationDialog(AppLanguage.text("Cofnąć dostęp do profilu i spacerów psa?"),
                             isPresented: Binding(get: { revoking != nil }, set: { if !$0 { revoking = nil } }),

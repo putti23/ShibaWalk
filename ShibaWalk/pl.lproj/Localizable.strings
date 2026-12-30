@@ -7,7 +7,6 @@
 "Strefy startu" = "Strefy startu";
 "Wszędzie" = "Wszędzie";
 "Automatyczny Start" = "Automatyczny Start";
-"Kroki uruchamiają autostart. Wi-Fi i strefa domu blokują autostart. Ręczny Start działa także w domu i przez Wi-Fi." = "Kroki uruchamiają autostart. Wi-Fi i strefa domu blokują autostart. Ręczny Start działa także w domu i przez Wi-Fi.";
 "Zakończ po bezruchu" = "Zakończ po bezruchu";
 "Próg kroków: %lld" = "Próg kroków: %lld";
 "Okno bezruchu: %lld min" = "Okno bezruchu: %lld min";
@@ -363,3 +362,19 @@
 "Spacery, nagranie w toku, ustawienia i połączenie ze Stravą zostaną usunięte z tego iPhone’a. Konto i dane w chmurze pozostaną dostępne." = "Spacery, nagranie w toku, ustawienia i połączenie ze Stravą zostaną usunięte z tego iPhone’a. Konto i dane w chmurze pozostaną dostępne.";
 "Na tym iPhonie są dane innego konta ShibaWalk." = "Na tym iPhonie są dane innego konta ShibaWalk.";
 "Potwierdź kontem Apple usunięcie profilu, treści i spacerów z ShibaWalk oraz zapisów z tego iPhone’a. Kopie w Stravie i Apple Fitness pozostaną dostępne." = "Potwierdź kontem Apple usunięcie profilu, treści i spacerów z ShibaWalk oraz zapisów z tego iPhone’a. Kopie w Stravie i Apple Fitness pozostaną dostępne.";
+
+/* Auto-start */
+"Po wyjściu z domu lub istotnej zmianie położenia iPhone może wybudzić aplikację, by sprawdziła kroki. Wi-Fi i strefa domu blokują autostart. Start ręczny działa zawsze." = "Po wyjściu z domu lub istotnej zmianie położenia iPhone może wybudzić aplikację, by sprawdziła kroki. Wi-Fi i strefa domu blokują autostart. Start ręczny działa zawsze.";
+"Autostart ograniczony" = "Autostart ograniczony";
+"Autostart. Wyjście ze strefy domu." = "Autostart. Wyjście ze strefy domu.";
+"Autostart. System zgłosił zmianę położenia." = "Autostart. System zgłosił zmianę położenia.";
+"Autostart. Utracono połączenie z Wi-Fi." = "Autostart. Utracono połączenie z Wi-Fi.";
+"Autostart. iOS uruchomił aplikację w tle dla lokalizacji." = "Autostart. iOS uruchomił aplikację w tle dla lokalizacji.";
+"Autostart w tle wymaga ruchu i dokładnej lokalizacji „Zawsze”." = "Autostart w tle wymaga ruchu i dokładnej lokalizacji „Zawsze”.";
+"Autostart. Odświeżanie w tle jest niedostępne." = "Autostart. Odświeżanie w tle jest niedostępne.";
+"Sprawdź odświeżanie w tle i tryb niskiego zużycia energii." = "Sprawdź odświeżanie w tle i tryb niskiego zużycia energii.";
+"Autostart. iOS nie mógł monitorować strefy domu." = "Autostart. iOS nie mógł monitorować strefy domu.";
+"Autostart. Brak danych o zmianie położenia." = "Autostart. Brak danych o zmianie położenia.";
+"Autostart. Brak odczytu kroków." = "Autostart. Brak odczytu kroków.";
+"Autostart. Kroki %lld/%lld w ciągu %lld min." = "Autostart. Kroki %lld/%lld w ciągu %lld min.";
+"Oczekiwanie na stan Wi-Fi." = "Oczekiwanie na stan Wi-Fi.";
