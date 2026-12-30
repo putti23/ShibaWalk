@@ -17,9 +17,9 @@
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>1.9</string>
+	<string>1.9.1</string>
 	<key>CFBundleVersion</key>
-	<string>23</string>
+	<string>24</string>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>
@@ -40,7 +40,7 @@
 	<key>NSHealthUpdateUsageDescription</key>
 	<string>ShibaWalk saves the walks and hikes you record, their distance and GPS route, to Apple Health so you can see them in Fitness.</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
-	<string>Background location lets Shiba Walk record your route with the screen locked and detect entry to or exit from your home zone.</string>
+	<string>Shiba Walk uses background location to check your steps after significant location changes or leaving home, record your route with the screen locked and detect your return home.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Shiba Walk uses your location to record walks, set zones and find nearby public routes, dog parks and veterinary practices.</string>
 	<key>NSMotionUsageDescription</key>

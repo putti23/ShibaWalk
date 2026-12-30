@@ -123,7 +123,7 @@ struct SettingsView: View {
         } header: {
             Label(AppLanguage.text("Automatyczny Start"), systemImage: "play.circle")
         } footer: {
-            Text(AppLanguage.text("Kroki uruchamiają autostart. Wi-Fi i strefa domu blokują autostart. Ręczny Start działa także w domu i przez Wi-Fi."))
+            Text(AppLanguage.text("Po wyjściu z domu lub istotnej zmianie położenia iPhone może wybudzić aplikację, by sprawdziła kroki. Wi-Fi i strefa domu blokują autostart. Start ręczny działa zawsze."))
         }
     }
 
@@ -194,6 +194,11 @@ struct SettingsView: View {
                 model.requestMotion()
             } label: {
                 LabeledContent(AppLanguage.text("Ruch i sprawność"), value: motionLabel)
+            }
+            if model.settings.autoStart && model.backgroundRefreshLimited {
+                Label(AppLanguage.text("Sprawdź odświeżanie w tle i tryb niskiego zużycia energii."),
+                      systemImage: "exclamationmark.triangle")
+                    .font(.footnote)
             }
             Button(AppLanguage.text("Otwórz ustawienia iPhone’a")) { model.openSystemSettings() }
         } header: {

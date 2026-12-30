@@ -262,7 +262,7 @@ final class LaunchDelegate: NSObject, UIApplicationDelegate {
             }
             Task { @MainActor in WalkModel.shared.sharing.runInBackground(refresh) }
         }
-        WalkModel.shared.boot()
+        WalkModel.shared.boot(locationLaunch: options?[.location] != nil)
         return true
     }
 }

@@ -1,5 +1,5 @@
 "NSHealthShareUsageDescription" = "ShibaWalk sprawdza istniejące treningi i trasy, aby unikać duplikatów w Apple Fitness.";
-"NSLocationAlwaysAndWhenInUseUsageDescription" = "Lokalizacja w tle pozwala zapisywać trasę przy zablokowanym ekranie i wykrywać wejście do strefy domu lub wyjście z niej.";
+"NSLocationAlwaysAndWhenInUseUsageDescription" = "Dzięki lokalizacji w tle Shiba Walk sprawdza kroki po zmianie położenia lub wyjściu z domu, zapisuje trasę przy zablokowanym ekranie i wykrywa powrót do domu.";
 "NSLocationWhenInUseUsageDescription" = "Shiba Walk używa lokalizacji, aby zapisywać trasy, ustawiać strefy i wyszukiwać pobliskie trasy, wybiegi dla psów i gabinety weterynaryjne.";
 "NSMotionUsageDescription" = "Liczba kroków pomaga automatycznie rozpoznawać początek i koniec spaceru.";
 

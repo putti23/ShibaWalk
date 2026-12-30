@@ -289,7 +289,7 @@ struct Dashboard: View {
                 }
             }
             .toggleStyle(AutostartCheckbox())
-            if model.settings.autoStart && (!model.canDetect || model.locationStatus != .authorizedAlways || !model.sharing.hasAutoStartDog) {
+            if model.settings.autoStart && (!model.canDetect || model.locationStatus != .authorizedAlways || !model.sharing.hasAutoStartDog || model.backgroundRefreshLimited) {
                 Button(AppLanguage.text("Ustawienia autostartu"), action: openSettings)
                     .font(.footnote.weight(.semibold))
             }

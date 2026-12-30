@@ -45,6 +45,14 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
     @Published private(set) var fitnessSyncing: Set<UUID> = []
 
     private let location = CLLocationManager()
+    // A separate delegate source keeps coarse wake events out of the GPS track.
+    private let movementMonitor = CLLocationManager()
+    private var monitoringMovement: Bool?
+    private var wakeCheck: AutoStartCheck?
+    private var wakeRetry: Task<Void, Never>?
+    private var wakeBudget: UIBackgroundTaskIdentifier = .invalid
+    private var evaluateAfterCurrentQuery = false
+    private var logNextStepCount = false
     private let pedometer = CMPedometer()
     private let connection = NWPathMonitor()
     private let wifi = NWPathMonitor(requiredInterfaceType: .wifi)
@@ -227,6 +235,8 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
             && (locationStatus == .authorizedAlways || UIApplication.shared.applicationState != .background)
     }
 
+    var backgroundRefreshLimited: Bool { UIApplication.shared.backgroundRefreshStatus != .available }
+
     var detectionStatus: (title: String, description: String, icon: String) {
         if !settings.autoStart || !sharing.hasAutoStartDog {
             return (AppLanguage.text("Autostart wyłączony"), AppLanguage.text("Możesz rozpocząć spacer ręcznie."), "figure.walk")
@@ -237,17 +247,19 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
         if !canDetect || locationStatus != .authorizedAlways {
             return (AppLanguage.text("Autostart wymaga dostępu"), AppLanguage.text("Włącz Ruch i sprawność oraz dokładną lokalizację „Zawsze”."), "exclamationmark.circle")
         }
+        if backgroundRefreshLimited {
+            return (AppLanguage.text("Autostart ograniczony"), AppLanguage.text("Sprawdź odświeżanie w tle i tryb niskiego zużycia energii."), "exclamationmark.circle")
+        }
         return (AppLanguage.text("Autostart włączony"),
                 AppLanguage.text("%lld kroków / %lld min", Int(settings.startSteps), Int(settings.startMinutes)), "location.fill")
     }
 
-    func boot() {
+    func boot(locationLaunch: Bool = false) {
         guard !started else { return }
         started = true
         location.activityType = .fitness
         location.delegate = self
-        // Clear any background location subscription left by earlier builds.
-        location.stopMonitoringSignificantLocationChanges()
+        movementMonitor.delegate = self
         refreshPermissions()
         applyTracking()
         connection.pathUpdateHandler = { [weak self] path in
@@ -263,6 +275,7 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
             Task { @MainActor in self?.wifiChanged(connected) }
         }
         wifi.start(queue: DispatchQueue(label: "ShibaWalk.wifi"))
+        if locationLaunch { checkAfterWake(.launch) }
     }
 
     func becameActive() {
@@ -274,6 +287,14 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
         applyTracking()
         if let homeRegion { location.requestState(for: homeRegion) }
         updateLiveActivity()
+        if current == nil, settings.autoStart {
+            if !canDetect || locationStatus != .authorizedAlways {
+                logOnce("Autostart w tle wymaga ruchu i dokładnej lokalizacji „Zawsze”.")
+            } else if backgroundRefreshLimited {
+                logOnce("Autostart. Odświeżanie w tle jest niedostępne.")
+            }
+            if detectsSteps { logNextStepCount = true }
+        }
         evaluateSteps()
         syncAvailable()
         exportFitnessQueue()
@@ -331,6 +352,7 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
             return
         }
         settings = next
+        endWakeCheck()
         cancelHomeCheck()
         if next.autoStart != old.autoStart || next.home != old.home || next.homeRadius != old.homeRadius
             || next.startZones != old.startZones {
@@ -642,10 +664,17 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
     }
 
     private func resetAutoStart() {
+        endWakeCheck()
+        cancelHomeCheck()
+        nextEvaluation = .distantPast
         autoStartFrom = Date()
         UserDefaults.standard.set(autoStartFrom, forKey: Self.autoStartFromKey)
         nextHomeCheck = .distantPast
         lastStartBlock = nil
+    }
+
+    private func logOnce(_ message: String) {
+        if events.first?.event != message { log(message) }
     }
 
     private func log(_ text: String) {
@@ -692,8 +721,15 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
     }
 
     private func mayStartOnCurrentNetwork() -> Bool {
-        if wifiConnected == true { logBlockedStart("Połączenie z Wi-Fi.") }
-        return wifiConnected == false
+        let status = wifiStatus
+        if status == true { logBlockedStart("Połączenie z Wi-Fi.") }
+        return status == false
+    }
+
+    // Fail closed until the initial path callback. A newly connected path may
+    // already be visible before its callback runs on the main actor.
+    private var wifiStatus: Bool? {
+        wifi.currentPath.status == .satisfied ? true : wifiConnected
     }
 
     private func wifiChanged(_ connected: Bool) {
@@ -719,9 +755,13 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
             logBlockedStart("Połączenie z Wi-Fi.")
             cancelHomeCheck()
         }
-        if !connected {
-            nextEvaluation = .distantPast
-            evaluateSteps()
+        if connected {
+            endWakeCheck()
+        } else if wasConnected == true, current == nil {
+            checkAfterWake(.wifiLoss)
+        } else {
+            // The first result isn't a disconnection. It can unblock a cold launch.
+            evaluatePromptly()
         }
     }
 
@@ -809,6 +849,7 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
     }
 
     func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
+        guard manager === location else { return }
         refreshPermissions()
         applyTracking()
         if let pending = pendingManualStart, locationStatus != .notDetermined {
@@ -818,6 +859,11 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
     }
 
     func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
+        if manager === movementMonitor {
+            guard monitoringMovement == true, !locations.isEmpty else { return }
+            checkAfterWake(.movement)
+            return
+        }
         guard liveLocationTask == nil else { return }
         handleLocations(locations)
     }
@@ -830,8 +876,8 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
         guard var draft = current else {
             if let startedAt = homeCheckStartedAt {
                 homeCheckStartedAt = nil
-                if let fix = locations.last, fix.timestamp >= startedAt,
-                   abs(fix.timestamp.timeIntervalSinceNow) < 15 {
+                if let fix = locations.last,
+                   AutoStartCheck.isFreshFix(fix.timestamp, requested: startedAt, now: Date()) {
                     confirmAutoStart(with: fix)
                 } else {
                     logBlockedStart("Brak aktualnego punktu GPS do sprawdzenia strefy startu.")
@@ -901,16 +947,21 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
     }
 
     func locationManager(_ manager: CLLocationManager, didExitRegion region: CLRegion) {
-        if isCurrentHomeRegion(region) { updateHomePresence(false) }
+        if isCurrentHomeRegion(region) { updateHomePresence(false, exitEvent: true) }
     }
 
     func locationManager(_ manager: CLLocationManager, monitoringDidFailFor region: CLRegion?, withError error: Error) {
         guard let region, isCurrentHomeRegion(region) else { return }
         homeRegion = nil
         isAtHome = false
+        if settings.autoStart { logOnce("Autostart. iOS nie mógł monitorować strefy domu.") }
     }
 
     func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
+        if manager === movementMonitor {
+            if monitoringMovement == true { logOnce("Autostart. Brak danych o zmianie położenia.") }
+            return
+        }
         let checkingStartZone = homeCheckStartedAt != nil
         homeCheckStartedAt = nil
         refreshPermissions()
@@ -922,16 +973,14 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
         applyTracking()
     }
 
-    private func updateHomePresence(_ inside: Bool) {
+    private func updateHomePresence(_ inside: Bool, exitEvent: Bool = false) {
         let leftHome = isAtHome && !inside
         isAtHome = inside
         if inside {
             cancelHomeCheck()
+        } else if current == nil && (leftHome || exitEvent) {
+            checkAfterWake(.homeExit)
         } else {
-            if leftHome {
-                nextHomeCheck = .distantPast
-                nextEvaluation = .distantPast
-            }
             evaluateSteps()
         }
     }
@@ -943,10 +992,12 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
             return
         }
         let coordinate = Coordinate(latitude: fix.coordinate.latitude, longitude: fix.coordinate.longitude)
-        guard !isAtHome, settings.permitsAutoStart(at: coordinate, accuracy: fix.horizontalAccuracy) else {
+        guard settings.permitsAutoStart(at: coordinate, accuracy: fix.horizontalAccuracy) else {
             logBlockedStart("Poza dozwolonym obszarem lub niepewna pozycja przy granicy strefy.")
             return
         }
+        // A fresh, unambiguous outside fix supersedes stale region state.
+        isAtHome = false
         start(settings.defaultKind, automatic: true)
     }
 
@@ -966,7 +1017,10 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
         guard started else { return }
         let canRecord = current?.isPaused == false && isLocationAllowed && preciseLocation
         let detects = detectsSteps
+        updateMovementMonitoring(armed: detects)
         if !detects || current != nil {
+            endWakeCheck()
+            logNextStepCount = false
             if current == nil, homeCheckStartedAt != nil, (!isLocationAllowed || !preciseLocation) {
                 logBlockedStart("Brak dokładnego dostępu do lokalizacji przed autostartem.")
             }
@@ -1005,6 +1059,88 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
             stepTimer?.invalidate()
             stepTimer = nil
         }
+    }
+
+    private func updateMovementMonitoring(armed: Bool) {
+        let needed = AutoStartCheck.shouldMonitor(armed: armed, always: locationStatus == .authorizedAlways,
+            recording: current != nil, supported: CLLocationManager.significantLocationChangeMonitoringAvailable())
+        guard needed != monitoringMovement else { return }
+        monitoringMovement = needed
+        if needed {
+            movementMonitor.startMonitoringSignificantLocationChanges()
+        } else {
+            movementMonitor.stopMonitoringSignificantLocationChanges()
+        }
+    }
+
+    private func checkAfterWake(_ reason: AutoStartCheck.Trigger) {
+        guard current == nil, settings.autoStart else { return }
+        refreshPermissions()
+        guard detectsSteps else {
+            if !canDetect || locationStatus != .authorizedAlways {
+                logOnce("Autostart w tle wymaga ruchu i dokładnej lokalizacji „Zawsze”.")
+            }
+            return
+        }
+        let now = Date()
+        if wifiStatus == true {
+            // Do not spend a background task waiting on Wi-Fi. Its loss can
+            // trigger a new check, and monitoring remains armed meanwhile.
+            endWakeCheck()
+            logOnce(reason.rawValue)
+            logNextStepCount = true
+            evaluatePromptly()
+            return
+        }
+        if wakeCheck?.isValid(at: now) != true {
+            endWakeCheck()
+            let check = AutoStartCheck(started: now)
+            wakeCheck = check
+            // Complete the asynchronous pedometer and zone check within the
+            // system's budget. No keep-alive or continuous location subscription.
+            wakeBudget = UIApplication.shared.beginBackgroundTask(withName: "ShibaWalk.AutoStart") { [weak self] in
+                Task { @MainActor in
+                    guard let self, self.wakeCheck?.id == check.id else { return }
+                    self.endWakeCheck()
+                }
+            }
+            wakeRetry = Task { [weak self] in
+                do {
+                    try await Task.sleep(for: .seconds(AutoStartCheck.retrySeconds))
+                    self?.retryWakeCheck(check)
+                    try await Task.sleep(for: .seconds(AutoStartCheck.lifetime - AutoStartCheck.retrySeconds))
+                    if self?.wakeCheck?.id == check.id { self?.endWakeCheck() }
+                } catch { return }
+            }
+        }
+        logOnce(reason.rawValue)
+        logNextStepCount = true
+        nextHomeCheck = .distantPast
+        evaluatePromptly()
+    }
+
+    private func retryWakeCheck(_ check: AutoStartCheck) {
+        guard wakeCheck?.id == check.id, current == nil, detectsSteps, check.isValid(at: Date()),
+              wifiStatus != true, homeCheckStartedAt == nil else { return }
+        logNextStepCount = true
+        nextHomeCheck = .distantPast
+        evaluatePromptly()
+    }
+
+    private func endWakeCheck() {
+        wakeCheck = nil
+        wakeRetry?.cancel()
+        wakeRetry = nil
+        if wakeBudget != .invalid {
+            UIApplication.shared.endBackgroundTask(wakeBudget)
+            wakeBudget = .invalid
+        }
+    }
+
+    private func evaluatePromptly() {
+        nextEvaluation = .distantPast
+        if evaluating { evaluateAfterCurrentQuery = true }
+        else { evaluateSteps() }
     }
 
     private func updateAlwaysAuthorization(needed: Bool) {
@@ -1098,6 +1234,11 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
     private func evaluateSteps() {
         let now = Date()
         if current?.pendingWiFiFinish == true, finishForWiFi(at: now) { return }
+        if let check = wakeCheck, !check.isValid(at: now) { endWakeCheck() }
+        if let since = homeCheckStartedAt, now.timeIntervalSince(since) >= 15 {
+            cancelHomeCheck()
+            logBlockedStart("Brak aktualnego punktu GPS do sprawdzenia strefy startu.")
+        }
         guard hasMotionUpdates, !evaluating, now >= nextEvaluation else { return }
         let draft = current
         guard draft != nil || (detectsSteps && homeCheckStartedAt == nil) else { return }
@@ -1106,14 +1247,29 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
         evaluating = true
         nextEvaluation = now.addingTimeInterval(8)
         Task {
-            defer { evaluating = false }
+            defer {
+                evaluating = false
+                if evaluateAfterCurrentQuery {
+                    evaluateAfterCurrentQuery = false
+                    evaluateSteps()
+                }
+            }
             if let draft {
                 await evaluateRecording(draft, at: now, configuration: configuration)
             } else {
                 let from = max(now.addingTimeInterval(-configuration.startWindow), startFrom)
-                guard let count = await steps(from: from, to: now),
-                      settings == configuration, current == nil, autoStartFrom == startFrom else { return }
-                if configuration.shouldStart(steps: count) { tryAutoStart() }
+                let result = await steps(from: from, to: now)
+                guard settings == configuration, current == nil, autoStartFrom == startFrom, detectsSteps,
+                      !evaluateAfterCurrentQuery, Date().timeIntervalSince(now) < 15 else { return }
+                guard let count = result else {
+                    if logNextStepCount { logOnce("Autostart. Brak odczytu kroków.") }
+                    return
+                }
+                if logNextStepCount {
+                    logNextStepCount = false
+                    logOnce("Autostart. Kroki \(count)/\(configuration.startSteps) w ciągu \(configuration.startMinutes) min.")
+                }
+                if configuration.shouldStart(steps: count) { tryAutoStart(count: count) }
                 else { lastStartBlock = nil }
             }
         }
@@ -1139,17 +1295,23 @@ final class WalkModel: NSObject, ObservableObject, @preconcurrency CLLocationMan
         finish(at: max(end, floor), reason: "Zakończono po bezruchu. Mniej niż \(configuration.stopSteps) kroków przez \(configuration.stopMinutes) min.")
     }
 
-    private func tryAutoStart() {
-        guard detectsSteps, mayStartOnCurrentNetwork() else { return }
-        if isAtHome {
-            logBlockedStart("Strefa domu.")
+    private func tryAutoStart(count: Int) {
+        guard detectsSteps else { return }
+        let now = Date()
+        let network = wifiStatus
+        switch AutoStartCheck.decision(settings: settings, count: count, wifi: network,
+                                       cachedInside: isAtHome, recheckHome: wakeCheck?.isValid(at: now) == true) {
+        case .wait:
+            if network == true { logBlockedStart("Połączenie z Wi-Fi.") }
+            else if network == nil { logBlockedStart("Oczekiwanie na stan Wi-Fi.") }
+            else if isAtHome { logBlockedStart("Strefa domu.") }
             return
-        }
-        guard settings.needsStartLocation else {
+        case .start:
             start(settings.defaultKind, automatic: true)
             return
+        case .checkPosition:
+            break
         }
-        let now = Date()
         guard homeCheckStartedAt == nil, now >= nextHomeCheck else { return }
         nextHomeCheck = now.addingTimeInterval(45)
         homeCheckStartedAt = now

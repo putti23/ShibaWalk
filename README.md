@@ -37,7 +37,8 @@ W sekcji **Uprawnienia** włącz **Ruch i sprawność** oraz dostęp do dokładn
 - Domyślne progi to co najmniej **50 kroków w ciągu 2 minut** do rozpoczęcia oraz mniej niż **20 kroków w ciągu 5 minut** do zakończenia. Progi i okna mają osobne ustawienia.
 - Próg kroków uruchamia autostart. Ciągły GPS działa podczas nagrywania i zatrzymuje się po jego zakończeniu. Przy zakończeniu z powodu bezruchu aplikacja przycina czas i punkty GPS do końca ostatniego przedziału z krokami, z rozdzielczością około 10 sekund zależną od danych krokomierza.
 - W **Ustawienia → Dom** ustaw punkt na mapie i promień. Autostart jest wstrzymany w strefie domu. Po osiągnięciu progu kroków jednorazowy odczyt musi potwierdzić, że jesteś poza strefą. Start ręczny jest nadal dostępny w strefie. Włącz opcję zakończenia po powrocie, jeśli trasa ma się zakończyć po wyjściu i ponownym wejściu do strefy.
-- Gdy iOS uśpi aplikację, powiadomienia z krokomierza mogą poczekać na jej wznowienie. Systemowe wykrywanie wejścia do strefy domu i wyjścia z niej działa bez ciągłego zapisu GPS. [Apple – aktualizacje krokomierza](https://developer.apple.com/documentation/coremotion/cmpedometer/startupdates%28from%3Awithhandler%3A%29)
+- Od 1.9.1 przy uprawnieniu „Zawsze” autostart korzysta z opuszczenia strefy domu i systemowego monitorowania istotnych zmian położenia. Te zdarzenia mogą wybudzić aplikację. Wykryte rozłączenie Wi-Fi przyspiesza sprawdzenie kroków, kiedy aplikacja działa. iOS nie gwarantuje wybudzenia w chwili utraty sieci. Po zdarzeniu aplikacja może ponowić kontrolę po 9 sekundach. Sprawdza kroki, połączenie z Wi-Fi i w razie potrzeby bieżącą pozycję względem stref. Dane z monitorowania zmian nie są dopisywane do trasy. Wskaźnik lokalizacji może się pojawiać między spacerami.
+- Włącz odświeżanie aplikacji w tle. Dziennik pokazuje przyczynę sprawdzenia, liczbę kroków i blokady. Wyłączenie autostartu zatrzymuje dodatkowe monitorowanie. Podczas nagrywania i pauzy ten mechanizm jest wyłączony. [Apple – zmiany położenia](https://developer.apple.com/documentation/corelocation/cllocationmanager/startmonitoringsignificantlocationchanges%28%29) · [Apple – aktualizacje krokomierza](https://developer.apple.com/documentation/coremotion/cmpedometer/startupdates%28from%3Awithhandler%3A%29)
 
 Na ekranie blokady i w Dynamic Island widać czas oraz dystans aktywnego nagrania. Po zakończeniu lub odrzuceniu nagrania Live Activity znika. Po autostarcie w tle iOS pokaże ją po otwarciu aplikacji. Jeśli pierwszym językiem systemu jest polski, aplikacja działa po polsku. W pozostałych przypadkach wybiera angielski.
 
@@ -68,3 +69,14 @@ Opinie o wybiegach oraz komentarze i zdjęcia do tras są widoczne po moderacji.
 W **Ustawienia → Konto → Usuń wszystkie moje aktywności** możesz usunąć własne zakończone spacery, publikacje, wpisy, zdjęcia oraz oceny z ShibaWalk. Sekcja **Konto** pokazuje administratorowi również statystyki i kolejki moderacji.
 
 [Katalog wybiegów i weterynarzy w Polsce, źródła i licencja](docs/poland.md)
+
+
+### Sprawdzenie autostartu w wersji 1.9.1
+
+Na macOS uruchom test reguł z katalogu projektu.
+
+```bash
+swiftc ShibaWalk/Core/{AppLanguage,Activity,SharingCrypto}.swift tools/AutoStartCheck.swift -o /tmp/shibawalk-autostart && /tmp/shibawalk-autostart
+```
+
+Na iPhonie otwórz ShibaWalk po aktualizacji, pozostaw w tle i zablokuj ekran. Wyjdź poza strefę domu i zasięg Wi-Fi. Przejdź co najmniej ustawioną liczbę kroków w wybranym oknie. Porównaj czas w dzienniku z godziną ponownego otwarcia. Sprawdź też brak startu po samej utracie Wi-Fi w domu. Czas wybudzenia zależy od iOS.

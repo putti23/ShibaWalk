@@ -111,6 +111,43 @@ struct DetectionSettings: Codable, Equatable {
     func shouldFinish(steps: Int) -> Bool { steps < stopSteps }
 }
 
+/// A location event is only an opportunity to query the pedometer. Never use
+/// the low-power monitor's coordinates as a zone fix or a recorded route point.
+struct AutoStartCheck {
+    enum Trigger: String {
+        case homeExit = "Autostart. Wyjście ze strefy domu."
+        case movement = "Autostart. System zgłosił zmianę położenia."
+        case wifiLoss = "Autostart. Utracono połączenie z Wi-Fi."
+        case launch = "Autostart. iOS uruchomił aplikację w tle dla lokalizacji."
+    }
+
+    let id = UUID()
+    let started: Date
+    static let retrySeconds = 9
+    static let lifetime = 22
+
+    func isValid(at now: Date) -> Bool {
+        (0..<Double(Self.lifetime)).contains(now.timeIntervalSince(started))
+    }
+
+    static func isFreshFix(_ fix: Date, requested: Date, now: Date) -> Bool {
+        fix >= requested && fix <= now && now.timeIntervalSince(requested) < 15
+    }
+
+    static func shouldMonitor(armed: Bool, always: Bool, recording: Bool, supported: Bool) -> Bool {
+        armed && always && !recording && supported
+    }
+
+    enum Decision: Equatable { case wait, checkPosition, start }
+
+    static func decision(settings: DetectionSettings, count: Int, wifi: Bool?,
+                         cachedInside: Bool, recheckHome: Bool) -> Decision {
+        guard settings.autoStart, settings.shouldStart(steps: count), wifi == false,
+              !cachedInside || (recheckHome && settings.home != nil) else { return .wait }
+        return settings.needsStartLocation ? .checkPosition : .start
+    }
+}
+
 enum StepCutoff {
     static func locate(startedAt: Date, windowStart: Date, now: Date, recentCount: Int,
                        count: (Date, Date) async -> Int?) async -> Date? {

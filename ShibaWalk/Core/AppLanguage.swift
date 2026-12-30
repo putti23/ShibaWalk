@@ -25,6 +25,9 @@ enum AppLanguage {
             return text(finishZonePrefix) + message.dropFirst(finishZonePrefix.count)
         }
         let numbers = message.split(whereSeparator: { !$0.isNumber }).compactMap { Int($0) }
+        if message.hasPrefix("Autostart. Kroki "), numbers.count == 3 {
+            return text("Autostart. Kroki %lld/%lld w ciągu %lld min.", numbers[0], numbers[1], numbers[2])
+        }
         if message.hasPrefix("Pominięto Stravę."), let minutes = numbers.first {
             return text("Pominięto Stravę. Czas nagrania poniżej %lld min.", minutes)
         }
